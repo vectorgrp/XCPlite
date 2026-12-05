@@ -2606,10 +2606,17 @@ static uint8_t XcpAsyncCommand(bool async, const uint32_t *cmdBuf, uint8_t cmdLe
 
             if (daq >= shared.daq_lists.daq_count)
                 error(CRC_OUT_OF_RANGE);
+            uint16_t event_id = DaqListEventChannel(daq);
             CRM_LEN = CRM_GET_DAQ_LIST_MODE_LEN;
             CRM_GET_DAQ_LIST_MODE_MODE = DaqListMode(daq);
+            CRM_GET_DAQ_LIST_MODE_EVENTCHANNEL = event_id;
             CRM_GET_DAQ_LIST_MODE_PRESCALER = 1;
-            CRM_GET_DAQ_LIST_MODE_EVENTCHANNEL = DaqListEventChannel(daq);
+#ifdef XCP_ENABLE_DAQ_PRESCALER
+            const tXcpEvent *event = XcpGetEvent(event_id);
+            if ((event != NULL) && (event->daq_prescaler > 1)) {
+                CRM_GET_DAQ_LIST_MODE_PRESCALER = event->daq_prescaler;
+            }
+#endif
             CRM_GET_DAQ_LIST_MODE_PRIORITY = DaqListPriority(daq);
         } break;
 
