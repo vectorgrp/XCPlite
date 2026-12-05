@@ -7,40 +7,13 @@
 |   Multi producer single consumer (producer side is thread safe and lockless)
 |   Designed for x86 strong and ARM weak memory model
 |
+|   The design, the guarantees, the memory ordering and the comparison with queue64v.c are
+|   described in docs/QUEUE.md. Read it before changing the synchronisation in this file.
+|
 | Copyright (c) Vector Informatik GmbH. All rights reserved.
 | See LICENSE file in the project root for details.
 |
  ----------------------------------------------------------------------------*/
-
-/*
-Note on this fixed-size lockless queue implementation:
-
-Each queue slot has a permanent, naturally aligned atomic entry_header. This is
-the main difference to the variable-size queue: entry state is never located at
-an arbitrary future position inside previously used payload bytes.
-
-The entry_header is the per-slot state and publication object. Producers reserve
-slot indices by advancing head, write the payload, and publish committed data
-with a release-store to entry_header. The consumer acquire-loads entry_header
-before reading the payload. When the consumer releases a slot, it clears that
-same slot's entry_header before advancing tail.
-
-By default, tail is used as queue capacity metadata. It tells producers which
-slot indices may be reused, but it is intentionally not used as an
-acquire/release fence for slot contents. The reset of a slot is local to that
-slot's entry_header, while tail only publishes capacity. This keeps the
-ownership protocol explicit and avoids adding acquire/release ordering to the
-shared tail cache line.
-
-Define OPTION_QUEUE_64_FIX_SIZE_SYNC_TAIL to benchmark the alternative scheme:
-the consumer clears entry_header relaxed and publishes slot reuse with a release
-update to tail, while producers acquire-load tail.
-@@@@ TODO Remove, no measurable difference in performance
-
-Because all possible entry_header locations are fixed, initialization and clear
-operations can reset those atomic headers with atomic stores and only use
-memset to clear the non-atomic entry data area.
-*/
 
 #include "platform.h"   // for PLATFORM_64BIT
 #include "xcplib_cfg.h" // for OPTION_QUEUE_64_FIX_SIZE  and OPTION_ENABLE_DBG_PRINTS
@@ -81,16 +54,6 @@ memset to clear the non-atomic entry data area.
 // Including the user header and payload and the internal atomic queue entry state of 4 bytes
 // Should be a multiple of cache line size to optimize performance and to avoid false sharing
 #define QUEUE_ENTRY_SIZE (QUEUE_ENTRY_USER_SIZE + 4) // Includes entry_header sizeof(atomic_uint_least32_t) = 4 bytes
-
-#ifdef OPTION_QUEUE_64_FIX_SIZE_SYNC_TAIL
-#define QUEUE64F_TAIL_LOAD_ORDER memory_order_acquire
-#define QUEUE64F_TAIL_RELEASE_ORDER memory_order_release
-#define QUEUE64F_ENTRY_RELEASE_ORDER memory_order_relaxed
-#else
-#define QUEUE64F_TAIL_LOAD_ORDER memory_order_relaxed
-#define QUEUE64F_TAIL_RELEASE_ORDER memory_order_relaxed
-#define QUEUE64F_ENTRY_RELEASE_ORDER memory_order_release
-#endif
 
 //-------------------------------------------------------------------------------------------------------------------------------------------------------
 // Checks
@@ -295,6 +258,12 @@ typedef union QueueHeader {
 
 static_assert(sizeof(tQueueHeader) == CACHE_LINE_SIZE, "QueueHeader size must be CACHE_LINE_SIZE");
 
+// Queue memory size limits (including the queue header)
+// Header and at least one entry, a zero buffer size would cause a division by zero in the offset calculations
+#define QUEUE_MIN_MEMORY_SIZE (sizeof(tQueueHeader) + QUEUE_ENTRY_SIZE)
+// Sanity check for size, 100 MiB should be more than enough for a queue, if you need more, increase this limit (must be < 4 GiB, buffer_size is 32 bit)
+#define QUEUE_MAX_MEMORY_SIZE (100ULL * 1024 * 1024)
+
 // Queue
 typedef struct Queue {
     tQueueHeader h;
@@ -310,18 +279,27 @@ tQueueHandle queueInitFromMemory(void *queue_memory, size_t queue_memory_size, b
 
     DBG_PRINTF6("queueInitFromMemory: queue_memory=%p, queue_memory_size=%zu, clear_queue=%d\n", queue_memory, queue_memory_size, clear_queue);
 
+    // Check the queue memory size, when the queue is created
+    // Lower limit: prevents underflow and a zero buffer size, upper limit: prevents overflow of the 32 bit buffer size
+    if (queue_memory == NULL || clear_queue) {
+        if (queue_memory_size < QUEUE_MIN_MEMORY_SIZE || queue_memory_size > QUEUE_MAX_MEMORY_SIZE) {
+            DBG_PRINTF_ERROR("queueInitFromMemory: invalid queue size %zu\n", queue_memory_size);
+            return NULL;
+        }
+    }
+
     // Allocate the queue memory
     if (queue_memory == NULL) {
-        assert(queue_memory_size > 0);
         // Allocate the queue memory, rounded up to (QUEUE_ENTRY_USER_PAYLOAD_SIZE+8) size
         // Allocated memory includes the queue descriptor
         size_t aligned_memory_size =
             sizeof(tQueueHeader) + ((queue_memory_size / QUEUE_ENTRY_SIZE) * QUEUE_ENTRY_SIZE); // Round down to multiple of QUEUE_ENTRY_SIZE size plus header size
-        assert(aligned_memory_size <=
-               100ULL * 1024 * 1024); // Sanity check for size, 100 MiB should be more than enough for a queue, if you need more, increase this limit or remove it
-        assert(aligned_memory_size % (CACHE_LINE_SIZE) == 0); // Check that the aligned size is a multiple of the cache line size
+        assert(aligned_memory_size % (CACHE_LINE_SIZE) == 0);                                   // Check that the aligned size is a multiple of the cache line size
         queue = (tQueue *)aligned_alloc(CACHE_LINE_SIZE, aligned_memory_size);
-        assert(queue != NULL);
+        if (queue == NULL) {
+            DBG_PRINT_ERROR("queueInitFromMemory: out of memory\n");
+            return NULL;
+        }
         assert(((uint64_t)queue % CACHE_LINE_SIZE) == 0);         // Check alignment of the allocated memory
         assert(((uint64_t)queue->buffer % CACHE_LINE_SIZE) == 0); // Check alignment of the buffer memory
         queue->h.from_memory = false;
@@ -438,7 +416,8 @@ tQueueBuffer queueAcquire(tQueueHandle queue_handle, uint16_t packet_len) {
     // Prepare a new entry in reserved state
     tQueueEntry *entry = NULL;
 
-    uint64_t tail = atomic_load_explicit(&queue->h.tail, QUEUE64F_TAIL_LOAD_ORDER);
+    // The tail acquire load makes sure the entry headers reset by the consumer are visible, before a slot is reused
+    uint64_t tail = atomic_load_explicit(&queue->h.tail, memory_order_acquire);
     uint64_t head = atomic_load_explicit(&queue->h.head, memory_order_relaxed);
 
     // CAS loop
@@ -463,7 +442,7 @@ tQueueBuffer queueAcquire(tQueueHandle queue_handle, uint16_t packet_len) {
         }
 
         // Refresh tail
-        tail = atomic_load_explicit(&queue->h.tail, QUEUE64F_TAIL_LOAD_ORDER);
+        tail = atomic_load_explicit(&queue->h.tail, memory_order_acquire);
 
         // No hint, spin count is usually very low and we prefer the locked sequence as fast as possible
         // spin_loop_hint();
@@ -567,8 +546,13 @@ tQueueBuffer queuePeek(tQueueHandle queue_handle, uint32_t index, uint32_t *pack
     assert(queue != NULL);
 
     // Return the number of packets lost in the queue
+    // Load first and exchange only if there is something to reset
+    // An unconditional exchange would be a write to the cache line with the head on every peek, which the producers need for their CAS
     if (packets_lost != NULL) {
-        uint32_t lost = (uint32_t)atomic_exchange_explicit(&queue->h.packets_lost, 0, memory_order_relaxed);
+        uint32_t lost = 0;
+        if (atomic_load_explicit(&queue->h.packets_lost, memory_order_relaxed) != 0) {
+            lost = (uint32_t)atomic_exchange_explicit(&queue->h.packets_lost, 0, memory_order_relaxed);
+        }
         *packets_lost = lost;
         if (lost) {
             DBG_PRINTF6("queuePeek: packets lost since last call: %u\n", lost);
@@ -661,10 +645,12 @@ void queueRelease(tQueueHandle queue_handle, const tQueueBuffer *queue_size) {
     // Clear the entries commit state
     tQueueEntry *entry = (tQueueEntry *)(queue_size->buffer - 4);                 // Get the pointer to the queue entry from the user header buffer pointer
     assert((uint32_t)((uint8_t *)entry - queue->buffer) % QUEUE_ENTRY_SIZE == 0); // Check that the entry pointer is correctly aligned to the entry size
-    atomic_store_explicit(&entry->entry_header, 0, QUEUE64F_ENTRY_RELEASE_ORDER);
+    atomic_store_explicit(&entry->entry_header, 0, memory_order_relaxed);
 
-    //  Increment the tail
-    atomic_fetch_add_explicit(&queue->h.tail, QUEUE_ENTRY_SIZE, QUEUE64F_TAIL_RELEASE_ORDER);
+    // Increment the tail
+    // Release update, to make the reset of the entry header visible to the producers before they can reuse the slot
+    // This synchronizes with the acquire load of the tail in the producers
+    atomic_fetch_add_explicit(&queue->h.tail, QUEUE_ENTRY_SIZE, memory_order_release);
 }
 
 #endif // OPTION_QUEUE_64_FIX_SIZE

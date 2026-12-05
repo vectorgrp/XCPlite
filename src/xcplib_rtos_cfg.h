@@ -137,8 +137,11 @@
 #undef OPTION_DAQ_EVENT_COUNT
 #define OPTION_DAQ_EVENT_COUNT 16
 
-// OPTION_QUEUE_32 is recommended for 32-bit Cortex-M targets.
-// The 64-bit lock-free queue variants require 64-bit atomic operations.
+// Contexts and spans are supported in the default and the shm configuration only
+#undef OPTION_DAQ_CONTEXT_LIST
+
+// OPTION_QUEUE_32 is MANDATORY on 32-bit Cortex-M4:
+// The 64-bit lockless queue variants use 64-bit atomics
 #undef OPTION_QUEUE_64_VAR_SIZE
 #undef OPTION_QUEUE_64_FIX_SIZE
 #define OPTION_QUEUE_32

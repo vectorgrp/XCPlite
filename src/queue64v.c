@@ -7,31 +7,13 @@
 |   Multi producer single consumer (producer side is thread safe and lockless)
 |   Designed for x86 strong and ARM weak memory model
 |
+|   The design, the guarantees, the memory ordering and the comparison with queue64f.c are
+|   described in docs/QUEUE.md. Read it before changing the synchronisation in this file.
+|
 | Copyright (c) Vector Informatik GmbH. All rights reserved.
 | See LICENSE file in the project root for details.
 |
  ----------------------------------------------------------------------------*/
-
-/*
-Note on this variable-size lockless queue implementation:
-
-This implementation intentionally treats the queue buffer as raw aligned
-storage. To support variable-size entries, the consumer clears released entry
-memory with memset before publishing the updated tail. A later producer may
-reserve a new entry at any suitably aligned position inside that cleared
-region, and the consumer may read that position as an atomic 32-bit entry
-header before the producer has written the reserved state.
-
-On the supported targets (x86/ARM with lock-free naturally aligned 32-bit
-atomics), we rely on byte-cleared storage being observed as atomic zero in
-practice. This is a low-level implementation assumption and should not be
-treated as a fully portable C11 atomic-object pattern.
-
-The tail release/acquire synchronization publishes the clear to producers.
-However, the clear also adds cache-coherency traffic because the consumer
-writes the released entry memory. For medium/large payloads at high rates,
-use or benchmark against the fixed-size queue implementation.
-*/
 
 #include "platform.h"   // for PLATFORM_64BIT
 #include "xcplib_cfg.h" // for OPTION_QUEUE_64_VAR_SIZE and OPTION_ENABLE_DBG_PRINTS
@@ -46,6 +28,7 @@ use or benchmark against the fixed-size queue implementation.
 #include <inttypes.h>  // for PRIu64
 #include <stdatomic.h> // for atomic_
 #include <stdbool.h>   // for bool
+#include <stddef.h>    // for offsetof
 #include <stdint.h>    // for uint32_t, uint64_t, uint8_t, int64_t
 #include <stdlib.h>    // for free, malloc
 #include <string.h>    // for memcpy, strcmp
@@ -239,28 +222,44 @@ typedef struct {
 #define QUEUE_ENTRY_HEADER_SIZE sizeof(atomic_uint_least32_t)
 
 // Queue header
-// Aligned to cache line size
-typedef union QueueHeader {
-    struct {
-        // Shared state
-        atomic_uint_fast64_t head;         // Consumer reads from head
-        atomic_uint_fast64_t tail;         // Producers write to tail
-        atomic_uint_fast32_t packets_lost; // Packet lost counter, incremented by producers when a queue entry could not be acquired
-        atomic_uint_fast64_t flush_offset; // Flush request head, set by producers to request the consumer to prioritize packets
+// Two cache lines
+// The first one is shared between the producers and the consumer
+// The second one is private to the consumer, it is written on every peek and must not share a cache line with the head, which the producers need for their CAS
+// (CACHE_LINE_SIZE is 64, on targets with 128 byte cache lines, like Apple Silicon, both parts may still end up in the same line)
+typedef struct QueueHeader {
+    union {
+        struct {
+            // Shared state
+            atomic_uint_fast64_t head;         // Consumer reads from head
+            atomic_uint_fast64_t tail;         // Producers write to tail
+            atomic_uint_fast32_t packets_lost; // Packet lost counter, incremented by producers when a queue entry could not be acquired
+            atomic_uint_fast64_t flush_offset; // Flush request head, set by producers to request the consumer to prioritize packets
 
-        // Consumer state for optimized peek loop
-        uint32_t cached_peek_index; // Cached index for optimized peek loop
-        uint64_t cached_peek_tail;  // Cached offset for optimized peek loop
-
-        // Constant
-        uint64_t magic;       // Magic value for sanity checks
-        uint32_t buffer_size; // Size of queue data buffer in bytes (for entry offset wrapping, with wrap around space at the end)
-        bool from_memory;     // Indicates whether the queue was initialized from user provided memory (true) or allocated by the queue implementation (false)
+            // Constant
+            uint64_t magic;       // Magic value for sanity checks
+            uint32_t buffer_size; // Size of queue data buffer in bytes (for entry offset wrapping, with wrap around space at the end)
+            bool from_memory;     // Indicates whether the queue was initialized from user provided memory (true) or allocated by the queue implementation (false)
+        };
+        uint8_t padding[CACHE_LINE_SIZE]; //  Padding to cache line size
     };
-    uint8_t padding[CACHE_LINE_SIZE]; //  Padding to cache line size
+    union {
+        struct {
+            // Consumer state for optimized peek loop, only written by the consumer and by queueClear
+            uint32_t cached_peek_index; // Cached index for optimized peek loop
+            uint64_t cached_peek_tail;  // Cached offset for optimized peek loop
+        };
+        uint8_t consumer_padding[CACHE_LINE_SIZE]; //  Padding to cache line size
+    };
 } tQueueHeader;
 
-static_assert(sizeof(tQueueHeader) == CACHE_LINE_SIZE, "QueueHeader size must be CACHE_LINE_SIZE");
+static_assert(sizeof(tQueueHeader) == 2 * CACHE_LINE_SIZE, "QueueHeader size must be 2 * CACHE_LINE_SIZE");
+static_assert(offsetof(tQueueHeader, cached_peek_index) == CACHE_LINE_SIZE, "Consumer state must start in the second cache line");
+
+// Queue memory size limits (including the queue header)
+// Header, wrap around space for a maximum size entry at the end of the buffer and at least one maximum size entry in the buffer
+#define QUEUE_MIN_MEMORY_SIZE (sizeof(tQueueHeader) + 2 * (QUEUE_MAX_ENTRY_SIZE + QUEUE_ENTRY_HEADER_SIZE) + QUEUE_PAYLOAD_SIZE_ALIGNMENT)
+// Sanity check for size, 100 MiB should be enough for a queue, if you need more, increase this limit (must be < 4 GiB, buffer_size is 32 bit)
+#define QUEUE_MAX_MEMORY_SIZE (100ULL * 1024 * 1024)
 
 // Queue
 typedef struct Queue {
@@ -275,14 +274,25 @@ tQueueHandle queueInitFromMemory(void *queue_memory, size_t queue_memory_size, b
     tQueue *queue = NULL;
 
     DBG_PRINTF6("queueInitFromMemory: queue_memory=%p, queue_memory_size=%zu, clear_queue=%d\n", queue_memory, queue_memory_size, clear_queue);
+
+    // Check the queue memory size, when the queue is created
+    // Lower limit: header, wrap around space and at least one maximum size entry, prevents underflow in the buffer size calculation below
+    // Upper limit: prevents overflow in the alignment and in the 32 bit buffer size
+    if (queue_memory == NULL || clear_queue) {
+        if (queue_memory_size < QUEUE_MIN_MEMORY_SIZE || queue_memory_size > QUEUE_MAX_MEMORY_SIZE) {
+            DBG_PRINTF_ERROR("queueInitFromMemory: invalid queue size %zu\n", queue_memory_size);
+            return NULL;
+        }
+    }
+
     // Allocate the queue memory
     if (queue_memory == NULL) {
-        assert(queue_memory_size > 0);
-        size_t aligned_size = (queue_memory_size + CACHE_LINE_SIZE - 1) & ~(CACHE_LINE_SIZE - 1); // Align to cache line size
-        assert(aligned_size <= 100ULL * 1024 * 1024); // Sanity check for size, 100 MiB should be enough for a queue, if you need more, increase this limit or remove it
+        size_t aligned_size = (queue_memory_size + CACHE_LINE_SIZE - 1) & ~(size_t)(CACHE_LINE_SIZE - 1); // Align to cache line size
         queue = (tQueue *)aligned_alloc(CACHE_LINE_SIZE, aligned_size);
-        assert(queue != NULL);
-        assert(queue && ((uint64_t)queue % CACHE_LINE_SIZE) == 0);
+        if (queue == NULL) {
+            DBG_PRINT_ERROR("queueInitFromMemory: out of memory\n");
+            return NULL;
+        }
         memset(queue, 0, aligned_size);
         queue->h.from_memory = false;
         queue->h.magic = QUEUE_MAGIC;
@@ -293,10 +303,7 @@ tQueueHandle queueInitFromMemory(void *queue_memory, size_t queue_memory_size, b
 
     // Queue memory is provided by the caller and should be initialized
     else if (clear_queue) {
-        assert(queue_memory != NULL);
         queue = (tQueue *)queue_memory;
-        assert(queue_memory_size > 0);
-        assert(queue_memory_size <= 100ULL * 1024 * 1024); // Sanity check for size, 100 MiB should be enough for a queue, if you need more, increase this limit or remove it
         memset(queue, 0, queue_memory_size);
         queue->h.from_memory = true;
         queue->h.magic = QUEUE_MAGIC;
@@ -316,11 +323,11 @@ tQueueHandle queueInitFromMemory(void *queue_memory, size_t queue_memory_size, b
                 QUEUE_PAYLOAD_SIZE_ALIGNMENT, queue->h.buffer_size, QUEUE_MAX_ENTRY_SIZE - QUEUE_ENTRY_USER_HEADER_SIZE,
                 (uint32_t)((queue->h.buffer_size + sizeof(tQueueHeader)) / 1024));
 
+    // Clear the queue, this resets the peek cache of the consumer as well
+    // When attaching to an initialized queue, the peek cache is not touched, it belongs to the consumer, which may be in the middle of a peek sequence
     if (clear_queue) {
-        queueClear((tQueueHandle)queue); // Clear the queue
+        queueClear((tQueueHandle)queue);
     }
-    queue->h.cached_peek_index = 0;
-    queue->h.cached_peek_tail = 0;
 
     if (out_buffer_size) {
         *out_buffer_size = 0;
@@ -524,8 +531,13 @@ tQueueBuffer queuePeek(tQueueHandle queue_handle, uint32_t peek_index, uint32_t 
     // DBG_PRINTF6("queuePeek: peek_index=%u\n", peek_index);
 
     // Return the number of packets lost since the last call
+    // Load first and exchange only if there is something to reset
+    // An unconditional exchange would be a write to the cache line with the head on every peek, which the producers need for their CAS
     if (packets_lost != NULL) {
-        uint32_t lost = (uint32_t)atomic_exchange_explicit(&queue->h.packets_lost, 0, memory_order_relaxed);
+        uint32_t lost = 0;
+        if (atomic_load_explicit(&queue->h.packets_lost, memory_order_relaxed) != 0) {
+            lost = (uint32_t)atomic_exchange_explicit(&queue->h.packets_lost, 0, memory_order_relaxed);
+        }
         *packets_lost = lost;
         if (lost) {
             DBG_PRINTF6("queuePeek: packets lost since last call: %u\n", lost);
