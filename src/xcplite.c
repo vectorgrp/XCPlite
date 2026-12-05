@@ -1683,19 +1683,24 @@ static void XcpTriggerDaqList_(tQueueHandle queue_handle, uint16_t daq, const ui
 // DAQ lists must be valid and DAQ must be running
 static void XcpTriggerDaqEvent_(tQueueHandle queue_handle, tXcpEventId event_id, int count, const uint8_t **bases, uint64_t clock) {
 
-    // Take event timestamp if not already done
-    if (clock == 0) {
-        clock = ApplXcpGetClock64();
-    }
-
 #ifndef XCP_MAX_EVENT_COUNT // Basic mode for arbitrary event ids
 
+    bool need_clock_sample = (clock == 0U);
+
     // Loop over all active DAQ lists associated to the current event
-    for (uint16_t daq = 0; daq < shared.daq_lists.daq_count; daq++) {
-        if ((DaqListState(daq) & DAQ_STATE_RUNNING) == 0)
-            continue; // DAQ list not active
-        if (DaqListEventChannel(daq) != event_id)
-            continue; // DAQ list not associated with this event
+    for (uint16_t daq = 0; daq < shared.daq_lists.daq_count;) {
+        if (((DaqListState(daq) & DAQ_STATE_RUNNING) == 0U) || (DaqListEventChannel(daq) != event_id)) {
+            daq++;
+            continue;
+        }
+
+        if (need_clock_sample == true) {
+            clock = ApplXcpGetClock64();
+            need_clock_sample = false;
+            // Restart the scan because the DAQ lists may have changed during the clock callback.
+            daq = 0;
+            continue;
+        }
 
 #ifndef XCP_ENABLE_DAQ_ADDREXT
         // Address extension unique per DAQ list, use base pointer for this DAQ list
@@ -1705,6 +1710,7 @@ static void XcpTriggerDaqEvent_(tQueueHandle queue_handle, tXcpEventId event_id,
         XcpTriggerDaqList_(queue_handle, daq, count, bases, clock); // Trigger DAQ list
 #endif
 
+        daq++;
     } /* daq */
 
 #else // Event number space is limited to XCP_MAX_EVENT_COUNT, with and without event list
@@ -1714,6 +1720,19 @@ static void XcpTriggerDaqEvent_(tQueueHandle queue_handle, tXcpEventId event_id,
         DBG_PRINTF_ERROR("Event id %u out of range\n", event_id);
         return;
     }
+#else
+    if (event_id >= XCP_MAX_EVENT_COUNT) {
+        DBG_PRINTF_ERROR("Event id %u out of range\n", event_id);
+        return;
+    }
+#endif
+
+    // Only sample the clock for an associated event, before event controls and DTO reservation.
+    if ((clock == 0U) && (DaqListFirst(event_id) != XCP_UNDEFINED_DAQ_LIST)) {
+        clock = ApplXcpGetClock64();
+    }
+
+#ifdef XCP_ENABLE_DAQ_EVENT_LIST
     const tXcpEvent *event = &shared.event_list.event[event_id];
 #ifdef XCP_ENABLE_DAQ_CONTROL
     if ((event->flags & XCP_DAQ_EVENT_FLAG_DISABLED) != 0) {
@@ -1731,12 +1750,6 @@ static void XcpTriggerDaqEvent_(tQueueHandle queue_handle, tXcpEventId event_id,
         }
     }
 #endif
-
-#else
-    if (event_id >= XCP_MAX_EVENT_COUNT) {
-        DBG_PRINTF_ERROR("Event id %u out of range\n", event_id);
-        return;
-    }
 #endif
 
     // Loop over all active DAQ lists associated to the current event
@@ -1802,7 +1815,7 @@ void XcpEventExt_(tXcpEventId event, int count, const uint8_t **bases) {
 
     if (!isDaqRunning())
         return; // DAQ not running
-    XcpTriggerDaqEvent_(local.queue, event, count, bases, ApplXcpGetClock64());
+    XcpTriggerDaqEvent_(local.queue, event, count, bases, 0);
 }
 
 //----------------------------------------------------------------------------
@@ -1840,7 +1853,7 @@ void XcpEvent(tXcpEventId event) {
 #else
     const uint8_t *bases[2] = {NULL, xcp_get_base_addr()};
 #endif
-    XcpTriggerDaqEvent_(local.queue, event, 2, bases, ApplXcpGetClock64());
+    XcpTriggerDaqEvent_(local.queue, event, 2, bases, 0);
 }
 void XcpEventAt(tXcpEventId event, uint64_t clock) {
     if (!isDaqRunning())
@@ -1877,7 +1890,7 @@ void XcpEventExt_Var(tXcpEventId event, int args_count, ...) {
 
     if (!isDaqRunning())
         return; // DAQ not running
-    XcpTriggerDaqEvent_(local.queue, event, XCP_ADDR_EXT_DYN + args_count, bases, ApplXcpGetClock64());
+    XcpTriggerDaqEvent_(local.queue, event, XCP_ADDR_EXT_DYN + args_count, bases, 0);
 }
 
 void XcpEventExtAt_Var(tXcpEventId event, uint64_t clock, int args_count, ...) {
