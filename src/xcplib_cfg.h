@@ -78,6 +78,10 @@
 #define OPTION_MTU 1500                     // IP MTU; jumbo frames support depend on path MTU in your network
 #define OPTION_SERVER_FORCEFULL_TERMINATION // Don't wait for the rx and tx thread to finish, just terminate them
 
+// Omit the CRC-16/CCITT lookup table to save 512 bytes of read-only data.
+// BUILD_CHECKSUM can take longer, depending on the target and compiler.
+// #define OPTION_CRC16_CCITT_TABLE_FREE
+
 //-------------------------------------------------------------------------------
 // Calibration segments management
 
