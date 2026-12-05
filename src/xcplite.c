@@ -1361,8 +1361,6 @@ static uint8_t XcpSetDaqListMode(uint16_t daq, uint16_t event_id, uint8_t mode, 
 #ifndef XCP_ENABLE_DAQ_PRESCALER
     if (prescaler > 1)
         return CRC_OUT_OF_RANGE; // prescaler is not supported
-#else
-    (void)prescaler;
 #endif
 
 #ifdef XCP_ENABLE_DAQ_EVENT_LIST
@@ -1370,12 +1368,6 @@ static uint8_t XcpSetDaqListMode(uint16_t daq, uint16_t event_id, uint8_t mode, 
     const tXcpEvent *event = XcpGetEvent(event_id); // Check if event exists
     if (event == NULL)
         return CRC_OUT_OF_RANGE;
-
-// Set the prescaler to the associated event, individual prescaler per DAQ list are not supported
-#ifdef XCP_ENABLE_DAQ_PRESCALER
-    event->daq_prescaler = prescaler; // Conflicts are not checked
-    event->daq_prescaler_cnt = 0;
-#endif
 
 #elif defined(XCP_MAX_EVENT_COUNT)
     if (event_id >= XCP_MAX_EVENT_COUNT)
@@ -1403,6 +1395,14 @@ static uint8_t XcpSetDaqListMode(uint16_t daq, uint16_t event_id, uint8_t mode, 
         }
     }
 #endif
+#endif
+
+#ifdef XCP_ENABLE_DAQ_PRESCALER
+    // Update only after validation succeeds because the rate and counter are
+    // shared by every DAQ list on this event.
+    tXcpEvent *event_mut = &shared_mut.event_list.event[event_id];
+    event_mut->daq_prescaler = prescaler;
+    event_mut->daq_prescaler_cnt = 0;
 #endif
 
     DaqListEventChannelMut(daq) = event_id;
