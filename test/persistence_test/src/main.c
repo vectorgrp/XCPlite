@@ -22,6 +22,9 @@
 #include <stdint.h>  // for uintxx_t
 #include <stdio.h>   // for printf, fopen, remove
 #include <string.h>  // for memset, strcmp
+#ifdef __linux__
+#include <unistd.h> // for symlink
+#endif
 
 #include <xcplib.h> // for application programming interface
 
@@ -248,6 +251,28 @@ static void testContexts(void) {
 
 //-----------------------------------------------------------------------------------------------------
 
+#ifdef __linux__
+static void testBufferedWriteFailure(void) {
+    CHECK(XcpInit(OPTION_PROJECT_NAME, OPTION_PROJECT_VERSION, XCP_MODE_LOCAL | XCP_MODE_PERSISTENCE));
+    // A small BIN file fits in the stdio buffer, so /dev/full fails on close.
+    const uint32_t default_value = DEFAULT_VALUE;
+    tXcpCalSegIndex segment = XcpCreateCalSeg("buffered_write", &default_value, sizeof(default_value));
+    CHECK(segment != XCP_UNDEFINED_CALSEG);
+    CHECK(XcpBinWrite(XcpGetEcuEpk())); // Record the file offsets using a regular file.
+    CHECK(remove(BIN_FILE_NAME) == 0);
+    CHECK(symlink("/dev/full", BIN_FILE_NAME) == 0);
+
+    bool wrote = XcpBinWrite(XcpGetEcuEpk());
+    bool froze = XcpBinFreezeCalSeg(segment);
+    uint8_t freeze_result = XcpFreezeSelectedCalSegs(true);
+    CHECK(remove(BIN_FILE_NAME) == 0);
+    XcpDeinit();
+
+    CHECK((wrote == false) && (froze == false) && (freeze_result == CRC_ACCESS_DENIED),
+          "buffered write failure: write=%d, freeze=%d, freeze status=0x%02X", wrote, froze, (unsigned)freeze_result);
+}
+#endif
+
 int main(int argc, char *argv[]) {
 
     (void)argc;
@@ -291,6 +316,11 @@ int main(int argc, char *argv[]) {
 
     XcpDeinit();
     remove(BIN_FILE_NAME);
+
+#ifdef __linux__
+    printf("Buffered write failure on close\n");
+    testBufferedWriteFailure();
+#endif
 
     printf("PASSED\n");
     return 0;

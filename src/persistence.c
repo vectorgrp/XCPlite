@@ -381,7 +381,10 @@ bool XcpBinWrite(const char *epk) {
     }
 #endif // SHM_MODE
 
-    fclose(file);
+    if (fclose(file) != 0) {
+        DBG_PRINTF_ERROR("Failed to close BIN file '%s' after writing\n", filename);
+        return false;
+    }
 
     DBG_PRINTF3(ANSI_COLOR_GREEN "Persistence data written to BIN file '%s'\n" ANSI_COLOR_RESET, XcpBinGetFilename());
 #ifdef OPTION_SHM_MODE // debug print application list
@@ -437,13 +440,11 @@ bool XcpBinFreezeCalSeg(tXcpCalSegIndex calseg) {
         XcpUnlockCalSeg(calseg);
 #endif
     }
-    fclose(file);
-    if (n != 1) {
-        DBG_PRINTF_ERROR("Failed to write calibration segment %u, size=%u active page data to file '%s'+%u\n", calseg, seg->h.size, XcpBinGetFilename(), seg->h.file_pos);
+    if ((fclose(file) != 0) || (n != 1)) {
+        DBG_PRINTF_ERROR("Failed to write calibration segment %u, size=%u active page data to file '%s'+%u\n", calseg, seg->h.size, filename, seg->h.file_pos);
         return false;
-    } else {
-        return true;
     }
+    return true;
 }
 
 //--------------------------------------------------------------------------------------------------------------------------------
