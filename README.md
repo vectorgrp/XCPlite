@@ -183,7 +183,7 @@ Linux:
 - [no_a2l_demo_cpp](examples/no_a2l_demo_cpp/README.md) - C++ workflow with offline A2L generation
 
 RTOS:
-- [freertos_demo](examples/freertos_demo/README.md) - FreeRTOS/lwip with offline A2L generation demo applications for STM32, ESP32 and the FreeRTOS POSIX simulator (Linux)
+- [freertos_demo](examples/freertos_demo/README.md) - FreeRTOS demos with offline A2L generation, using lwIP on STM32 and ESP32, or host sockets and FreeRTOS-Plus-TCP on Linux
 
 **Advanced examples:**
 - [multi_thread_demo](examples/multi_thread_demo/README.md) - More demanding multi-threaded measurement and parameter sharing among many threads
