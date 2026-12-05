@@ -120,17 +120,17 @@ static uint8_t write_daq(uint8_t size, uint8_t ext, uint32_t addr) {
     return run_command(command, sizeof(command));
 }
 
-static uint8_t set_daq_list_mode_priority(uint16_t daq, uint16_t event, uint8_t priority) {
+static uint8_t set_daq_list_mode_with_options(uint16_t daq, uint16_t event, uint8_t prescaler, uint8_t priority) {
     uint8_t command[CRO_SET_DAQ_LIST_MODE_LEN] = {CC_SET_DAQ_LIST_MODE};
     command[1] = DAQ_MODE_TIMESTAMP;
     set_u16(&command[2], daq);
     set_u16(&command[4], event);
-    command[6] = 1;
+    command[6] = prescaler;
     command[7] = priority;
     return run_command(command, sizeof(command));
 }
 
-static uint8_t set_daq_list_mode(uint16_t daq, uint16_t event) { return set_daq_list_mode_priority(daq, event, 0); }
+static uint8_t set_daq_list_mode(uint16_t daq, uint16_t event) { return set_daq_list_mode_with_options(daq, event, 1, 0); }
 
 static uint8_t start_stop_daq_list(uint16_t daq, uint8_t mode) {
     uint8_t command[CRO_START_STOP_DAQ_LIST_LEN] = {CC_START_STOP_DAQ_LIST};
@@ -670,7 +670,7 @@ static void test_repeated_association(void) {
     allocate_single_odt(1);
     CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
     CHECK(set_daq_list_mode(0, test_event) == CRC_CMD_OK);
-    CHECK(set_daq_list_mode_priority(0, test_event, 1) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode_with_options(0, test_event, 1, 1) == CRC_CMD_OK);
     CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
     CHECK(start_stop_synch(1) == CRC_CMD_OK);
     XcpEventExt(test_event, (const uint8_t *)&measurement);
@@ -763,6 +763,41 @@ static void test_start_selected_only(void) {
 #endif
 }
 
+#ifdef XCP_ENABLE_DAQ_PRESCALER
+static void test_prescaler_rejected_configuration(void) {
+    const uint8_t prescaler = 3;
+    CHECK(alloc_daq(2) == CRC_CMD_OK);
+    CHECK(alloc_odt(0, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt(1, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(0, 0, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(1, 0, 1) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(0, 0, 0) == CRC_CMD_OK);
+    CHECK(write_daq(sizeof(uint32_t), XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(1, 0, 0) == CRC_CMD_OK);
+    CHECK(write_daq(sizeof(uint32_t), XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, other_event)) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode_with_options(1, other_event, prescaler, 0) == CRC_CMD_OK);
+    CHECK(start_stop_daq_list(1, 2) == CRC_CMD_OK);
+    CHECK(start_stop_synch(1) == CRC_CMD_OK);
+
+    // Advance the prescaler before stopping so a spurious counter reset is observable.
+    const uint32_t first = 1;
+    XcpEventExt(other_event, (const uint8_t *)&first);
+    expect_empty_queue();
+    CHECK(start_stop_synch(0) == CRC_CMD_OK);
+
+    CHECK(set_daq_list_mode_with_options(0, other_event, 7, 0) == CRC_DAQ_CONFIG);
+    CHECK(start_stop_daq_list(1, 2) == CRC_CMD_OK);
+    CHECK(start_stop_synch(1) == CRC_CMD_OK);
+    for (uint32_t trigger = 2; trigger <= 3U * prescaler; trigger++) {
+        XcpEventExt(other_event, (const uint8_t *)&trigger);
+        if ((trigger % prescaler) == 0U) {
+            expect_dto(1, &trigger, sizeof(trigger));
+        }
+        expect_empty_queue();
+    }
+}
+#endif
+
 //-----------------------------------------------------------------------------------------------------
 // Named cases let CTest run each in a fresh process with a timeout. Direct execution
 // without arguments also runs all cases, but stops at the first failure.
@@ -802,6 +837,9 @@ static const tTestCase cases[] = {
     {"event_mismatch", test_event_mismatch},
     {"start_incomplete", test_start_incomplete},
     {"start_selected_only", test_start_selected_only},
+#ifdef XCP_ENABLE_DAQ_PRESCALER
+    {"prescaler_rejected_configuration", test_prescaler_rejected_configuration},
+#endif
 };
 
 int main(int argc, char **argv) {
