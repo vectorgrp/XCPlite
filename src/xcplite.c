@@ -829,19 +829,19 @@ uint8_t XcpGetEventPriority(tXcpEventId event) {
 // Get the events application id
 #ifdef OPTION_SHM_MODE // get event application id
 uint8_t XcpGetEventAppId(tXcpEventId event) {
-    if (!isActivated() || event >= getEventCount())
-        return 0;
-    return shared.event_list.event[event].app_id;
+    const tXcpEvent *e = XcpGetEvent(event);
+    return (e != NULL) ? e->app_id : 0;
 }
 #endif // SHM_MODE
 
 // Get the full event name, for an event which belongs to a context (XCP_ENABLE_DAQ_CONTEXT_LIST) this is <context name>.<event name>
 // Result has lifetime until next call of XcpGetEventName()
 const char *XcpGetEventName(tXcpEventId event) {
-    if (!isActivated() || event >= getEventCount())
+    const tXcpEvent *e = XcpGetEvent(event);
+    if (e == NULL) {
         return NULL;
+    }
 #ifdef XCP_ENABLE_DAQ_CONTEXT_LIST
-    const tXcpEvent *e = &shared.event_list.event[event];
     if (e->context > 0) {
         const char *context_name = XcpGetContextName(e->context);
         if (context_name != NULL) {
@@ -850,21 +850,19 @@ const char *XcpGetEventName(tXcpEventId event) {
         }
     }
 #endif
-    return (const char *)&shared.event_list.event[event].name;
+    return e->name;
 }
 
 // Get the event name without the context name
 const char *XcpGetEventBaseName(tXcpEventId event) {
-    if (!isActivated() || event >= getEventCount())
-        return NULL;
-    return (const char *)&shared.event_list.event[event].name;
+    const tXcpEvent *e = XcpGetEvent(event);
+    return (e != NULL) ? e->name : NULL;
 }
 
 // Get the context id of an event (1..), return 0 if the event has no context or is not found
 uint16_t XcpGetEventContext(tXcpEventId event) {
-    if (!isActivated() || event >= getEventCount())
-        return 0;
-    return shared.event_list.event[event].context;
+    const tXcpEvent *e = XcpGetEvent(event);
+    return (e != NULL) ? e->context : 0;
 }
 
 // Find an event by name and context id (0 = event without context), return XCP_UNDEFINED_EVENT_ID if not found
@@ -1029,22 +1027,15 @@ uint16_t XcpGetEventCount(void) {
 const tXcpEventDescriptor *XcpGetEvent(tXcpEventId event) {
     const tXcpEventDescriptor *begin = __start_xcp_evts;
     const tXcpEventDescriptor *end = __stop_xcp_evts;
-    const tXcpEventDescriptor *event_desc = begin + event;
-    if (begin != NULL && end != NULL && event_desc < end) {
-        return event_desc;
+    if ((begin == NULL) || (end == NULL) || (event >= (end - begin))) {
+        return NULL;
     }
-    return NULL;
+    return &begin[event];
 }
 
 const char *XcpGetEventName(tXcpEventId event) {
-
-    const tXcpEventDescriptor *begin = __start_xcp_evts;
-    const tXcpEventDescriptor *end = __stop_xcp_evts;
-    const tXcpEventDescriptor *event_desc = begin + event;
-    if (begin != NULL && end != NULL && event_desc < end) {
-        return event_desc->name;
-    }
-    return NULL;
+    const tXcpEventDescriptor *e = XcpGetEvent(event);
+    return (e != NULL) ? e->name : NULL;
 }
 
 // Get the cycle time of an event, return 0 if not found
