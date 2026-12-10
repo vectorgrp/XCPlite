@@ -724,6 +724,17 @@ bool XcpEthTlInit(const uint8_t *addr, uint16_t port, bool useTCP, tQueueHandle 
     return true;
 }
 
+// End a pending socketAccept of the receive thread (TCP, no client connected), so that a graceful server shutdown can join it
+// The listen socket is shut down before it is closed, because closing it alone does not end a blocking accept on Linux
+void XcpEthTlUnblockAccept(void) {
+#ifdef XCPTL_ENABLE_TCP
+    if (isTCP() && gXcpTl.listen_socket != INVALID_SOCKET_HANDLE) {
+        socketShutdown(gXcpTl.listen_socket);
+        socketClose(&gXcpTl.listen_socket);
+    }
+#endif
+}
+
 void XcpEthTlShutdown(void) {
 
     mutexDestroy(&gXcpTl.ctr_mutex);
