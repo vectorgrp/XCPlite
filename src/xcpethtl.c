@@ -649,7 +649,13 @@ bool XcpEthTlInit(const uint8_t *addr, uint16_t port, bool useTCP, tQueueHandle 
 #ifdef XCPTL_ENABLE_TCP
     gXcpTl.listen_socket = INVALID_SOCKET_HANDLE;
     if (useTCP) { // TCP
+#if defined(_WIN)
+        // No SO_REUSEADDR on Windows: there it lets a second socket listen on the same port, and a port with connections in TIME_WAIT
+        // can be bound again without it
+        if (!socketOpen(&gXcpTl.listen_socket, SOCKET_MODE_TCP))
+#else
         if (!socketOpen(&gXcpTl.listen_socket, SOCKET_MODE_TCP | SOCKET_MODE_REUSEADDR))
+#endif
             return false;
         if (!socketBind(gXcpTl.listen_socket, bind_addr, gXcpTl.server_port))
             return false;
@@ -664,7 +670,9 @@ bool XcpEthTlInit(const uint8_t *addr, uint16_t port, bool useTCP, tQueueHandle 
     } else
 #endif
     { // UDP
-        if (!socketOpen(&gXcpTl.socket, SOCKET_MODE_REUSEADDR))
+        // No SO_REUSEADDR: it would let a second server bind the same UDP port and receive part of the commands
+        // UDP has no TIME_WAIT, a restarted server binds the port again without it
+        if (!socketOpen(&gXcpTl.socket, 0))
             return false;
         if (!socketBind(gXcpTl.socket, bind_addr, port))
             return false; // Bind on ANY, when serverAddr=255.255.255.255
