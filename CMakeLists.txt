@@ -455,6 +455,13 @@ if(XCPLITE_BUILD_TESTS)
     # (daq_test, clock_test) and the throughput benchmark (queue_test) are run by hand - see test/README.md.
     enable_testing()
 
+    if(XCPLITE_CONFIGURATION MATCHES "^(default|ptp)$")
+        add_executable(linreg_filter_test test/linreg_filter_test/src/main.c)
+        target_link_libraries(linreg_filter_test PRIVATE xcplite)
+        add_test(NAME linreg_filter_test COMMAND linreg_filter_test)
+        set_tests_properties(linreg_filter_test PROPERTIES LABELS "unit" TIMEOUT 60)
+    endif()
+
     if(XCPLITE_CONFIGURATION STREQUAL "default")
 
         # Type detection tests
