@@ -148,7 +148,9 @@ void queueClear(tQueueHandle queue_handle) {
 tQueueHandle queueInit(size_t queue_buffer_size) {
 
     tQueue *queue = (tQueue *)malloc(sizeof(tQueue));
-    assert(queue != NULL);
+    if (queue == NULL) {
+        return NULL;
+    }
 
     // Target size of the queue buffer in entries of type tXcpSegmentBuffer
     size_t queue_entries = queue_buffer_size / sizeof(tXcpSegmentBuffer) + 1;
@@ -157,8 +159,11 @@ tQueueHandle queueInit(size_t queue_buffer_size) {
     queue->queue_buffer_size = ((queue_entries * sizeof(tXcpSegmentBuffer)) + CACHE_LINE_SIZE - 1) & ~(CACHE_LINE_SIZE - 1); // Align to cache line size
     // queue->queue = (tXcpSegmentBuffer *)_aligned_alloc(CACHE_LINE_SIZE, queue->queue_buffer_size);
     queue->queue = (tXcpSegmentBuffer *)malloc(queue->queue_buffer_size);
+    if (queue->queue == NULL) {
+        free(queue);
+        return NULL;
+    }
     queue->queue_size = queue->queue_buffer_size / sizeof(tXcpSegmentBuffer); // Number of segments in the queue
-    assert(queue->queue != NULL);
     for (uint32_t i = 0; i < queue->queue_size; i++) {
         queue->queue[i].magic = 0x12345678; // Magic number to identify the segment buffer
         queue->queue[i].uncommitted = 0;    // No uncommitted messages
