@@ -459,7 +459,19 @@ void clockGetPrintStatistic(void) {
 #if defined(_FREE_RTOS) // FreeRTOS clock
 
 // Convert a FreeRTOS tick count to the configured clock resolution CLOCK_TICKS_PER_S
-static inline uint64_t tickToClockUnit_(TickType_t ticks) { return (uint64_t)ticks * (CLOCK_TICKS_PER_S / configTICK_RATE_HZ); }
+static inline uint64_t tickToClockUnit_(TickType_t ticks) {
+    if (CLOCK_TICKS_PER_S % configTICK_RATE_HZ == 0U) {
+        return (uint64_t)ticks * (CLOCK_TICKS_PER_S / configTICK_RATE_HZ);
+    }
+
+    // Scale all ticks at once when the product fits in uint64_t.
+    if ((TickType_t)-1 <= UINT64_MAX / CLOCK_TICKS_PER_S) {
+        return (uint64_t)ticks * CLOCK_TICKS_PER_S / configTICK_RATE_HZ;
+    }
+
+    // Split wider counts into whole seconds and a sub-second remainder.
+    return ((uint64_t)ticks / configTICK_RATE_HZ) * CLOCK_TICKS_PER_S + ((uint64_t)ticks % configTICK_RATE_HZ) * CLOCK_TICKS_PER_S / configTICK_RATE_HZ;
+}
 
 bool clockInit(void) {
     DBG_PRINT3("Init FreeRtos clock\n");
