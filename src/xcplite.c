@@ -715,10 +715,10 @@ uint8_t XcpSetMta(uint8_t ext_, uint32_t addr_) {
 /* Checksum calculation                                                   */
 /**************************************************************************/
 
-/* Table for CCITT checksum calculation */
 #ifdef XCP_ENABLE_CHECKSUM
 
-#if (XCP_CHECKSUM_TYPE == XCP_CHECKSUM_TYPE_CRC16CCITT)
+#if (XCP_CHECKSUM_TYPE == XCP_CHECKSUM_TYPE_CRC16CCITT) && !defined(OPTION_CRC16_CCITT_TABLE_FREE)
+/* Table for CCITT checksum calculation */
 static const uint16_t gXcpCRC16CCITTtab[256] = {
     0x0000, 0x1021, 0x2042, 0x3063,  0x4084, 0x50a5, 0x60c6, 0x70e7u, 0x8108, 0x9129, 0xa14a, 0xb16b,  0xc18c, 0xd1ad, 0xe1ce, 0xf1efu, 0x1231, 0x0210, 0x3273, 0x2252,
     0x52b5, 0x4294, 0x72f7, 0x62d6u, 0x9339, 0x8318, 0xb37b, 0xa35a,  0xd3bd, 0xc39c, 0xf3ff, 0xe3deu, 0x2462, 0x3443, 0x0420, 0x1401,  0x64e6, 0x74c7, 0x44a4, 0x5485u,
@@ -743,15 +743,32 @@ static uint8_t calcChecksum(uint32_t checksum_size, uint32_t *checksum_result) {
 #if (XCP_CHECKSUM_TYPE == XCP_CHECKSUM_TYPE_CRC16CCITT)
 
     // CRC16 CCITT
+#ifdef OPTION_CRC16_CCITT_TABLE_FREE
+    // Keep the CRC in the upper 16 bits so shifting discards outgoing bits.
+    uint32_t sum = 0xFFFF0000U;
+#else
     uint16_t sum = 0xFFFF;
+#endif
     uint8_t value = 0;
     for (uint32_t n = checksum_size; n > 0; n--) {
         uint8_t res = XcpReadMta(1, &value);
-        if (res != CRC_CMD_OK)
+        if (res != CRC_CMD_OK) {
             return res;
+        }
+#ifdef OPTION_CRC16_CCITT_TABLE_FREE
+        // Fold the input byte for the CRC-16/CCITT polynomial (0x1021).
+        uint32_t folded = (sum >> 24) ^ value;
+        folded ^= folded >> 4;
+        sum = (sum << 8) ^ (folded << 28) ^ (folded << 21) ^ (folded << 16);
+#else
         sum = gXcpCRC16CCITTtab[((uint8_t)(sum >> 8)) ^ value] ^ (uint16_t)(sum << 8);
+#endif
     }
+#ifdef OPTION_CRC16_CCITT_TABLE_FREE
+    *checksum_result = sum >> 16;
+#else
     *checksum_result = (uint32_t)sum;
+#endif
 
 #else
 
