@@ -421,9 +421,10 @@ bool XcpEthServerShutdown(void) {
     sleepMs(10); // Give threads some time to terminate after cancellation before cleaning up sockets and other resources
 #else
     // Gracefull termination
-    // @@@@ TODO: Does not terminate socketAccept
+    // The receive thread may wait in socketAccept (TCP, no client connected), closing the listen socket ends it
     gXcpServer.receive_thread_running = false;
     gXcpServer.transmit_thread_running = false;
+    XcpEthTlUnblockAccept();
     join_thread(gXcpServer.receive_thread_handle);
     join_thread(gXcpServer.transmit_thread_handle);
 #endif

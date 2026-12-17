@@ -376,7 +376,11 @@ void mutexDestroy(MUTEX *m);
 
 typedef HANDLE THREAD_HANDLE;
 #define create_thread(thread_handle_ptr, attr, thread, args) (((*(thread_handle_ptr) = CreateThread(0, 0, thread, args, 0, NULL)) == NULL) ? -1 : 0)
-#define join_thread(h) WaitForSingleObject(h, INFINITE);
+#define join_thread(h)                                                                                                                                                             \
+    do {                                                                                                                                                                           \
+        WaitForSingleObject(h, INFINITE);                                                                                                                                          \
+        CloseHandle(h);                                                                                                                                                            \
+    } while (0)
 #define cancel_thread(h)                                                                                                                                                           \
     do {                                                                                                                                                                           \
         TerminateThread(h, 0);                                                                                                                                                     \

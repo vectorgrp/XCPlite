@@ -23,6 +23,9 @@
 
 bool XcpEthTlInit(const uint8_t *addr, uint16_t port, bool useTCP, tQueueHandle queue_handle); // Start transport layer
 void XcpEthTlShutdown(void);
+
+// End a pending socketAccept of the receive thread (TCP), so that a graceful server shutdown can join it
+void XcpEthTlUnblockAccept(void);
 void XcpEthTlGetInfo(bool *isTCP, uint8_t *mac, uint8_t *addr, uint16_t *port);
 bool XcpEthTlHandleCommands(void); // Handle incoming XCP commands
 
