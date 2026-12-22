@@ -534,7 +534,7 @@ bool A2lWriter(const char *a2l_filename, uint8_t a2l_mode, const char *project_n
                 : "/begin TYPEDEF_MEASUREMENT M_%s \"\" %s NO_COMPU_METHOD 0 0 %.0f %.0f /end TYPEDEF_MEASUREMENT\n"; // Avoid exponential format for integer types
         fprintf(gA2lFile, format_str, a2l_record_layout_name, a2l_type_name, A2lGetTypeMin(a2l_type_id), A2lGetTypeMax(a2l_type_id));
         // Example: /begin TYPEDEF_CHARACTERISTIC C_U8 "" VALUE U8 0 NO_COMPU_METHOD 0 255 /end TYPEDEF_CHARACTERISTIC
-        fprintf(gA2lFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"\" VALUE %s 0 NO_COMPU_METHOD %g %g /end TYPEDEF_CHARACTERISTIC\n", a2l_record_layout_name, a2l_record_layout_name,
+        fprintf(gA2lFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"\" VALUE %s 0 NO_COMPU_METHOD %.10g %.10g /end TYPEDEF_CHARACTERISTIC\n", a2l_record_layout_name, a2l_record_layout_name,
                 A2lGetTypeMin(a2l_type_id), A2lGetTypeMax(a2l_type_id));
     }
     fprintf(gA2lFile, "\n");
