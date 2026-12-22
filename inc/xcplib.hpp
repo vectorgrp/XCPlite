@@ -346,16 +346,21 @@ namespace xcp {
 #ifdef OPTION_DAQ_EVENT_LIST
 
 /// Trigger an event with variadic base address list
-#define DaqTriggerEventVar(event_name, ...) xcp::DaqTriggerVarTemplate(#event_name, __VA_ARGS__)
+#define DaqTriggerEventVar(event_name, ...) xcp::DaqTriggerVarAtSite([] {}, #event_name, __VA_ARGS__)
 
 // Main template function for event triggering with variadic base address list
-template <typename... Bases> XCPLIB_ALWAYS_INLINE void DaqTriggerVarTemplate(const char *event_name, Bases const &...bases) {
+// A lambda gives each macro expansion its own specialization, even for identical base types.
+template <typename Site, typename... Bases> XCPLIB_ALWAYS_INLINE void DaqTriggerVarAtSite(Site, const char *event_name, Bases const &...bases) {
     if (XcpIsActivated()) {
         static tXcpEventId event_id = XCP_UNDEFINED_EVENT_ID;
         static std::once_flag once_flag;
         std::call_once(once_flag, [&]() { event_id = XcpCreateEvent(event_name, 0, 0); });
         XcpEventExt_Var(event_id, sizeof...(Bases), &bases...);
     }
+}
+
+template <typename... Bases> XCPLIB_ALWAYS_INLINE void DaqTriggerVarTemplate(const char *event_name, Bases const &...bases) {
+    DaqTriggerVarAtSite(nullptr, event_name, bases...);
 }
 
 #endif // OPTION_DAQ_EVENT_LIST
@@ -452,7 +457,7 @@ template <typename T> XCPLIB_ALWAYS_INLINE void registerDynMeasurement(uint8_t i
 #endif // OPTION_ENABLE_A2L_GENERATOR
 
 // Main template function for once event creation and registration with individual relative addressing mode, and event triggering
-template <typename... Measurements> XCPLIB_ALWAYS_INLINE void DaqEventVarTemplate(tXcpEventId event_id, uint64_t clock, Measurements &&...measurements) {
+template <typename Site, typename... Measurements> XCPLIB_ALWAYS_INLINE void DaqEventVarAtSite(Site, tXcpEventId event_id, uint64_t clock, Measurements &&...measurements) {
     if (XcpIsActivated()) {
 
 // Once
@@ -475,6 +480,10 @@ template <typename... Measurements> XCPLIB_ALWAYS_INLINE void DaqEventVarTemplat
     }
 }
 
+template <typename... Measurements> XCPLIB_ALWAYS_INLINE void DaqEventVarTemplate(tXcpEventId event_id, uint64_t clock, Measurements &&...measurements) {
+    DaqEventVarAtSite(nullptr, event_id, clock, static_cast<Measurements &&>(measurements)...);
+}
+
 /// Trigger an event, create the event and register measurement variables once
 /// Use individual relative addressing mode for each measurement variable
 #define DaqEventVar(event_name, ...)                                                                                                                                               \
@@ -482,14 +491,14 @@ template <typename... Measurements> XCPLIB_ALWAYS_INLINE void DaqEventVarTemplat
         DaqCreateEvent(event_name);                                                                                                                                                \
         static tXcpEventId trg__AASDD__##event_name = XCP_UNDEFINED_EVENT_ID;                                                                                                      \
         (void)trg__AASDD__##event_name;                                                                                                                                            \
-        xcp::DaqEventVarTemplate(evt_id_##event_name, 0, __VA_ARGS__);                                                                                                             \
+        xcp::DaqEventVarAtSite([] {}, evt_id_##event_name, 0, __VA_ARGS__);                                                                                                        \
     }
 #define DaqEventAtVar(event_name, clock, ...)                                                                                                                                      \
     {                                                                                                                                                                              \
         DaqCreateEvent(event_name);                                                                                                                                                \
         static tXcpEventId trg__AASDD__##event_name = XCP_UNDEFINED_EVENT_ID;                                                                                                      \
         (void)trg__AASDD__##event_name;                                                                                                                                            \
-        xcp::DaqEventVarTemplate(evt_id_##event_name, clock, __VA_ARGS__);                                                                                                         \
+        xcp::DaqEventVarAtSite([] {}, evt_id_##event_name, clock, __VA_ARGS__);                                                                                                    \
     }
 
 } // namespace xcp
