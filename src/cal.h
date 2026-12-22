@@ -58,7 +58,7 @@ extern "C" {
 #ifndef XCP_MAX_CALSEG_NAME
 #error "Please define XCP_MAX_CALSEG_NAME!"
 #endif
-#if XCP_MAX_CALSEG_NAME & 1 == 0
+#if (XCP_MAX_CALSEG_NAME & 1) == 0
 #error "XCP_MAX_CALSEG_NAME must be odd for null termination"
 #endif
 

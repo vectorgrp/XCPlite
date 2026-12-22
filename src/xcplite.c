@@ -150,11 +150,11 @@
 #endif
 
 /* Check length of of names with null termination must be even*/
-#if XCP_EPK_MAX_LENGTH & 1 == 0 || XCP_EPK_MAX_LENGTH >= 128
+#if (XCP_EPK_MAX_LENGTH & 1) == 0 || XCP_EPK_MAX_LENGTH >= 128
 #error "XCP_EPK_MAX_LENGTH must be <128 and odd for null termination"
 #endif
 
-#if XCP_MAX_EVENT_NAME & 1 == 0 || XCP_MAX_EVENT_NAME >= 128
+#if (XCP_MAX_EVENT_NAME & 1) == 0 || XCP_MAX_EVENT_NAME >= 128
 #error "XCP_MAX_EVENT_NAME must be <128 and odd for null termination"
 #endif
 
