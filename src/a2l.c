@@ -1226,6 +1226,7 @@ void A2lCreateMeasurementArray_(const char *instance_name, const char *symbol_na
         }
         fprintf(gA2lFile, "/begin CHARACTERISTIC %s \"%s\" VAL_BLK 0x%X %s 0 %s %g %g MATRIX_DIM %u %u", pname, comment, addr, A2lGetA2lRecordLayoutName(type_id), conv, min, max,
                 x_dim, y_dim);
+        printPhysUnit(gA2lFile, unit_or_conversion);
         printAddrExt(ext);
         A2lCreateMeasurement_IF_DATA();
         fprintf(gA2lFile, " /end CHARACTERISTIC\n");
