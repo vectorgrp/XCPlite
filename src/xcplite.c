@@ -122,7 +122,7 @@
 /* Max. size of an object referenced by an ODT entry XCP_MAX_ODT_ENTRY_SIZE may be limited  */
 /* Default 248 */
 #if defined(XCP_MAX_ODT_ENTRY_SIZE)
-#if (XCP_MAX_DTO_ENTRY_SIZE > 255)
+#if (XCP_MAX_ODT_ENTRY_SIZE > 255)
 #error "XCP_MAX_ODT_ENTRY_SIZE too large"
 #endif
 #else
