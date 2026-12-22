@@ -92,10 +92,6 @@ static_assert(sizeof(char) == 1, "sizeof(char) must be 1");
 static_assert(sizeof(short) == 2, "sizeof(short) must be 2");
 static_assert(sizeof(long long) == 8, "sizeof(long long) must be 8");
 
-/// Value range of a basic A2L type, used as default limits, float, double and int64 are limited to +-1e12
-double A2lGetTypeMax(tA2lTypeId type_id);
-double A2lGetTypeMin(tA2lTypeId type_id);
-
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 // Automatic, portable type detection macros for C
 
@@ -364,7 +360,6 @@ static inline tA2lTypeId A2lGetTypeIdFromPtr_bool(const bool *p) {
 /// one event without switching addressing mode explicitly between groups.
 /// @param event_name, event_id the event this addressing mode applies to; error if it does not exist
 /// @param base_addr pointer used for variables whose address is not within the current stack frame
-void A2lSetAutoAddrMode(tXcpEventId event_id, const uint8_t *frame_ptr, const uint8_t *base_ptr);
 #define A2lSetAutomaticAddrMode(event_name, base_addr) A2lSetAutoAddrMode__s(#event_name, xcp_get_frame_addr(), base_addr);
 #define A2lSetAutomaticAddrMode_s(event_name_string, base_addr) A2lSetAutoAddrMode__s(event_name_string, xcp_get_frame_addr(), base_addr);
 #define A2lSetAutomaticAddrMode_i(event_id, base_addr) A2lSetAutoAddrMode__i(event_id, xcp_get_frame_addr(), base_addr);
@@ -665,6 +660,10 @@ void A2lLock(void);
 void A2lUnlock(void);
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+/// Value range of a basic A2L type, used as default limits, float, double and int64 are limited to +-1e12
+double A2lGetTypeMax(tA2lTypeId type_id);
+double A2lGetTypeMin(tA2lTypeId type_id);
+
 /// Get A2L names for a type id as static const char* string, see the A2lGetTypeName macros above
 const char *A2lGetA2lTypeName(tA2lTypeId type);
 const char *A2lGetA2lTypeName_M(tA2lTypeId type);
@@ -752,6 +751,7 @@ const char *A2lGetAppFilename(const char *project_name, const char *epk);
 // Used by the macros with the identical name (one underscore)
 void A2lSetSegmentAddrMode__i(tXcpCalSegIndex calseg_index, const uint8_t *calseg_instance);
 void A2lSetSegmentAddrMode__s(const char *calseg_name, const uint8_t *calseg_instance);
+void A2lSetAutoAddrMode(tXcpEventId event_id, const uint8_t *frame_ptr, const uint8_t *base_ptr);
 void A2lSetAutoAddrMode__s(const char *event_name, const uint8_t *stack_frame, const uint8_t *base_addr);
 void A2lSetAutoAddrMode__i(tXcpEventId event_id, const uint8_t *stack_frame, const uint8_t *base_addr);
 void A2lSetRelativeAddrMode__s(const char *event_name, uint8_t i, const uint8_t *base_addr);
