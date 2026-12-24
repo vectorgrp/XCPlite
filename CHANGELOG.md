@@ -27,6 +27,7 @@ The changes of the `xcpclient` tool are documented in [tools/xcpclient/CHANGELOG
 - Do not let a second XCP server bind the same port: no SO_REUSEADDR on the UDP socket and on the TCP listen socket on Windows (#171)
 - Read the DAQ event clock only for events with a DAQ list (#165)
 - The Ethernet transport layer takes TCP or UDP from the transport selected at init, no longer from the state of the TCP listen socket
+- A freeze of calibration segments which are not in the persistence file is refused and changes nothing
 
 
 

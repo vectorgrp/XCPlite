@@ -17,6 +17,8 @@
 //   5. A file of the previous version 0x0205 (without context list) is still loaded
 //   6. Contexts (OPTION_DAQ_CONTEXT_LIST): context ids are visible in the A2L file (conv.contexts) and in measurement data, they must be stable across restarts,
 //      also when the events are created in a different order than their contexts and for contexts without events
+//   7. A segment without a position in the BIN file can not be frozen: XCP was started without XCP_MODE_PERSISTENCE and the BIN file is from an earlier
+//      run, or the segment is new and the BIN file was written before. The freeze is refused and the file is not changed, not even for the other segments
 
 #include <stdbool.h> // for bool
 #include <stdint.h>  // for uintxx_t
@@ -250,6 +252,60 @@ static void testContexts(void) {
 #endif
 
 //-----------------------------------------------------------------------------------------------------
+// Freeze of segments which are not in the BIN file
+
+// Select all segments, the freeze must be refused
+static void freezeRefused(void) {
+    for (int i = 0; i < SEG_COUNT; i++) {
+        CHECK(XcpSetCalSegMode(XcpGetCalSegNumber(seg_index[i]), PAG_PROPERTY_FREEZE) == CRC_CMD_OK, "set freeze mode '%s'", segs[i].name);
+    }
+    CHECK(XcpFreezeSelectedCalSegs(false) == CRC_ACCESS_DENIED);
+    CHECK(!XcpFreeze());
+}
+
+static void testFreezeWithoutFilePosition(void) {
+
+    // A BIN file with the default pages
+    XcpDeinit();
+    remove(BIN_FILE_NAME);
+    start(false);
+    CHECK(XcpBinWrite(XcpGetEcuEpk()));
+    long size = fileSize(BIN_FILE_NAME);
+
+    // Started without persistence: the file is there, but it was neither loaded nor written
+    XcpDeinit();
+    CHECK(XcpInit(OPTION_PROJECT_NAME, OPTION_PROJECT_VERSION, XCP_MODE_LOCAL));
+    for (int i = 0; i < SEG_COUNT; i++) {
+        CHECK(XcpCreateCalSeg(segs[i].name, default_page, segs[i].size) == seg_index[i], "create '%s'", segs[i].name);
+    }
+    writeWorkingPages(FROZEN_VALUE_1);
+    freezeRefused();
+    for (int i = 0; i < SEG_COUNT; i++) {
+        CHECK(!XcpBinFreezeCalSeg(seg_index[i]), "freeze of '%s' not refused", segs[i].name);
+    }
+
+    // Started with persistence, with a segment which is not in the file: the other segments must not be frozen either
+    XcpDeinit();
+    start(true);
+    for (int i = 0; i < SEG_COUNT; i++) {
+        checkSeg(i, DEFAULT_VALUE);
+    }
+    tXcpCalSegIndex new_seg = XcpCreateCalSeg("seg_new", default_page, 16);
+    CHECK(new_seg != XCP_UNDEFINED_CALSEG);
+    writeWorkingPages(FROZEN_VALUE_1);
+    CHECK(XcpSetCalSegMode(XcpGetCalSegNumber(new_seg), PAG_PROPERTY_FREEZE) == CRC_CMD_OK);
+    freezeRefused();
+
+    // The file is not changed
+    CHECK(fileSize(BIN_FILE_NAME) == size, "refused freeze changed the BIN file size from %ld to %ld", size, fileSize(BIN_FILE_NAME));
+    XcpDeinit();
+    start(true);
+    for (int i = 0; i < SEG_COUNT; i++) {
+        checkSeg(i, DEFAULT_VALUE);
+    }
+}
+
+//-----------------------------------------------------------------------------------------------------
 
 #ifdef __linux__
 static void testBufferedWriteFailure(void) {
@@ -313,6 +369,10 @@ int main(int argc, char *argv[]) {
     printf("Contexts, restart and check\n");
     testContexts();
 #endif
+
+    // 7. Segments without a position in the BIN file
+    printf("Freeze without file position is refused\n");
+    testFreezeWithoutFilePosition();
 
     XcpDeinit();
     remove(BIN_FILE_NAME);
