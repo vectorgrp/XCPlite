@@ -30,7 +30,8 @@
 // XCP params
 
 #define OPTION_PROJECT_NAME "udp_raw_demo"
-#define OPTION_PROJECT_VERSION "V2.2.0"
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
 #define OPTION_SERVER_PORT 5555
 #define OPTION_QUEUE_SIZE (1024 * 32)
 #define OPTION_LOG_LEVEL 4

@@ -30,7 +30,8 @@ using point_cloud::Point;
 // XCP: Configuration
 
 constexpr const char OPTION_PROJECT_NAME[] = "point_cloud_demo";
-constexpr const char OPTION_PROJECT_VERSION[] = __TIME__;
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
 constexpr bool OPTION_USE_TCP = true;
 constexpr uint16_t OPTION_SERVER_PORT = 5555;
 constexpr size_t OPTION_QUEUE_SIZE = (1024 * 1024);

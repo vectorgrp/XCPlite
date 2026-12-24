@@ -19,12 +19,13 @@
 
 // XCP parameters
 #define OPTION_PROJECT_NAME "struct_demo" // A2L project name
-#define OPTION_PROJECT_VERSION __TIME__   // EPK version string
-#define OPTION_USE_TCP true               // TCP or UDP
-#define OPTION_SERVER_PORT 5555           // Port
-#define OPTION_SERVER_ADDR {0, 0, 0, 0}   // Bind addr, 0.0.0.0 = ANY
-#define OPTION_QUEUE_SIZE (1024 * 32)     // Size of the measurement queue in bytes, must be a multiple of 8
-#define OPTION_LOG_LEVEL 3                // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
+#define OPTION_USE_TCP true                         // TCP or UDP
+#define OPTION_SERVER_PORT 5555                     // Port
+#define OPTION_SERVER_ADDR {0, 0, 0, 0}             // Bind addr, 0.0.0.0 = ANY
+#define OPTION_QUEUE_SIZE (1024 * 32)               // Size of the measurement queue in bytes, must be a multiple of 8
+#define OPTION_LOG_LEVEL 3                          // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
 
 //-----------------------------------------------------------------------------------------------------
 // Measurement variables and structs

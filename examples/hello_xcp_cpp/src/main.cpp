@@ -15,12 +15,13 @@
 // XCP parameters
 
 constexpr const char OPTION_PROJECT_NAME[] = "hello_xcp_cpp"; // Project name, used to build the A2L and BIN file name
-constexpr const char OPTION_PROJECT_VERSION[] = "V2.3";       // EPK version string
-constexpr bool OPTION_USE_TCP = false;                        // TCP or UDP
-constexpr uint8_t OPTION_SERVER_ADDR[] = {0, 0, 0, 0};        // Bind addr, 0.0.0.0 = ANY
-constexpr uint16_t OPTION_SERVER_PORT = 5555;                 // Port
-constexpr uint32_t OPTION_QUEUE_SIZE = (1024 * 32);           // Size of the queue in bytes, should be large enough to cover at least 10ms of expected traffic
-constexpr int OPTION_LOG_LEVEL = 4;                           // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER    // EPK version string
+constexpr bool OPTION_USE_TCP = false;                 // TCP or UDP
+constexpr uint8_t OPTION_SERVER_ADDR[] = {0, 0, 0, 0}; // Bind addr, 0.0.0.0 = ANY
+constexpr uint16_t OPTION_SERVER_PORT = 5555;          // Port
+constexpr uint32_t OPTION_QUEUE_SIZE = (1024 * 32);    // Size of the queue in bytes, should be large enough to cover at least 10ms of expected traffic
+constexpr int OPTION_LOG_LEVEL = 4;                    // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
 
 // XCP mode:
 #ifdef OPTION_SHM_MODE

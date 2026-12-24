@@ -13,13 +13,14 @@
 //-----------------------------------------------------------------------------------------------------
 
 // XCP parameters
-#define OPTION_PROJECT_NAME "c_demo"     // A2L project name
-#define OPTION_PROJECT_VERSION "V2.1.10" // EPK version string
-#define OPTION_USE_TCP false             // TCP or UDP
-#define OPTION_SERVER_PORT 5555          // Port
-#define OPTION_SERVER_ADDR {0, 0, 0, 0}  // Bind addr, 0.0.0.0 = ANY
-#define OPTION_QUEUE_SIZE (1024 * 32)    // Size of the measurement queue in bytes
-#define OPTION_LOG_LEVEL 4               // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
+#define OPTION_PROJECT_NAME "c_demo" // A2L project name
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
+#define OPTION_USE_TCP false                        // TCP or UDP
+#define OPTION_SERVER_PORT 5555                     // Port
+#define OPTION_SERVER_ADDR {0, 0, 0, 0}             // Bind addr, 0.0.0.0 = ANY
+#define OPTION_QUEUE_SIZE (1024 * 32)               // Size of the measurement queue in bytes
+#define OPTION_LOG_LEVEL 4                          // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
 
 // Enable level 4 to observe how asynchronous read/write access to a variable on the stack works, and how the consistent parameter update and measurement works
 // See README.md

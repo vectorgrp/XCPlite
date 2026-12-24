@@ -95,7 +95,7 @@ ALIGNMENT_INT64 1
 /begin GROUP Events "Events" ROOT /begin SUB_GROUP calc_power mainloop /end SUB_GROUP /end GROUP
 
 /begin MOD_PAR ""
-EPK "V2.3" ADDR_EPK 0x80000000
+EPK "V2.5.1" ADDR_EPK 0x80000000
 /begin MEMORY_SEGMENT epk "" DATA FLASH INTERN 0x80000000 32 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 0 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
