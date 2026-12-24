@@ -14,6 +14,15 @@ else()
     set(_xcplite_is_top_level OFF)
 endif()
 
+# Build number, incremented on every cmake run (configure step, build.sh always runs it), stored in the CMake cache of the build directory
+# Optional for the EPK of an application: #include "build_number.h" and #define OPTION_PROJECT_VERSION "V1.0." BUILD_NUMBER
+if(_xcplite_is_top_level)
+    math(EXPR BUILD_NUMBER "0${BUILD_NUMBER} + 1")
+    set(BUILD_NUMBER ${BUILD_NUMBER} CACHE INTERNAL "Incremented on every cmake run")
+    file(WRITE ${CMAKE_BINARY_DIR}/build_number.h "#define BUILD_NUMBER \"${BUILD_NUMBER}\"\n")
+    include_directories(${CMAKE_BINARY_DIR})
+endif()
+
 # =============================================================================
 # Build configuration
 # Selects which xcplib configuration override is compiled into the library.

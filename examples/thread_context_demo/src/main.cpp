@@ -62,7 +62,7 @@ constexpr unsigned long kTimerSlackNs = 1;
 // XCP
 
 constexpr const char *OPTION_PROJECT_NAME = "thread_context_demo";
-constexpr const char OPTION_PROJECT_VERSION[] = "V209"; // Don't forget to increase version when something changed
+constexpr const char OPTION_PROJECT_VERSION[] = "V212"; // Don't forget to increase version when something changed
 constexpr bool OPTION_USE_TCP = false;
 constexpr uint8_t OPTION_SERVER_ADDR[] = {0, 0, 0, 0};
 constexpr uint16_t OPTION_SERVER_PORT = 5555;
@@ -241,7 +241,7 @@ int main() {
         mainloop_parameters.CreateA2lTypedefInstance("MainloopParametersT", "Main loop parameters");
 
         // Main loop
-        double channel1 = 0, channel2 = 0, channel_sum, channel_avg = 0; // Latest values of signal generator 1+2
+        double channel1 = 0, channel2 = 0, channel_mul, channel_sum, channel_avg = 0; // Latest values of signal generator 1+2
 
         // Instrumentation
         uint32_t next_seq1 = 0, next_seq2 = 0;  // Expected sequence number of the next sample
@@ -324,6 +324,7 @@ int main() {
                 // Calculate sum and average;
                 channel_sum = channel1 + channel2;
                 channel_avg = channel_sum / 2.0;
+                channel_mul = channel1 * channel2;
                 SimulateWork(1000); // 1ms
 
                 // Trigger the XCP measurement event mainloop for local variables 'channel1' and 'channel2' in context 'Mainloop' with event 'mainloop'
@@ -331,8 +332,9 @@ int main() {
                 // DaqEventVar will also work, but the value will not be displayed in the Mainloop context track
                 DaqEventCtxVar(
                     mainloop,                                                                // context='Mainloop', no span
-                    A2L_MEAS_PHYS(channel_sum, "Sum of channel1+2", "Volt", -200.0, +200.0), //                                                                                 //
-                    A2L_MEAS_PHYS(channel_avg, "Average of channel1+2", "Volt", -100.0,
+                    A2L_MEAS_PHYS(channel_mul, "channel1*channel2", "", -40000.0, +40000.0), //                                                                                 //
+                    A2L_MEAS_PHYS(channel_sum, "channel1+channel2", "Volt", -200.0, +200.0), //                                                                                 //
+                    A2L_MEAS_PHYS(channel_avg, "Average of channel1 and channel2", "Volt", -100.0,
                                   +100.0), //                                                                                 //
                     A2L_MEAS_PHYS(channel1, "Latest value of signal generator 1", "Volt", -100.0, +100.0), //
                     A2L_MEAS_PHYS(channel2, "Latest value of signal generator 2", "Volt", -100.0, +100.0)  //

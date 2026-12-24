@@ -75,7 +75,7 @@ SignalGenerator::SignalGenerator(const char *instance_name, const SignalParamete
         A2lTypedefParameterComponent(ampl, "Amplitude", "Volt", 0, 100);
         A2lTypedefParameterComponent(phase, "Phase", "", 0, k2Pi);
         A2lTypedefParameterComponent(offset, "Offset", "Volt", -100, 100);
-        A2lTypedefParameterComponent(period, "Period", "s", 0.01, 10.0);
+        A2lTypedefParameterComponent(period, "Period", "s", 0.001, 10.0);
         A2lTypedefParameterComponent(clip_min, "Lower output limit", "Volt", -100, 100);
         A2lTypedefParameterComponent(clip_max, "Upper output limit", "Volt", -100, 100);
         A2lTypedefParameterComponent(sample_time_us, "Delay time in us", "us", 0, 100000);
