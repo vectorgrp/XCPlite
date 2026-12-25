@@ -11,7 +11,7 @@ The changes of the `xcpclient` tool are documented in [tools/xcpclient/CHANGELOG
 - Standard configuration default OPTION_DAQ_MEM_SIZE is (1024 * 16)
 - New experimental option XCP_ENABLE_DAQ_CONTEXT_LIST (default on for thread_context_demo, does nothing when not used)
 - New experimental option XCP_ENABLE_DAQ_VLSD (default on for point_cloud_demo, does nothing when not used)
-- xcpclient 4.4.0, see [tools/xcpclient/CHANGELOG.md](tools/xcpclient/CHANGELOG.md).
+- xcpclient 4.5.0, see [tools/xcpclient/CHANGELOG.md](tools/xcpclient/CHANGELOG.md).
 - `tools/` is one Cargo workspace (`xcpclient`, `bintool`), one `tools/Cargo.lock`
 - The Rust tools are licensed under MIT OR Apache-2.0
 - Table-free CRC-16/CCITT implementation is default, modifies #164, OPTION_CRC16_CCITT_TABLE_FREE ignored, enable table with OPTION_CRC16_CCITT_TABLE

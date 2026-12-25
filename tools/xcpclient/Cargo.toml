@@ -1,6 +1,6 @@
 [package]
 name = "xcpclient"
-version = "4.4.0"
+version = "4.5.0"
 edition = "2024"
 rust-version = "1.90"
 authors = ["RainerZ"]

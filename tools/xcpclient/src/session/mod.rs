@@ -15,6 +15,7 @@
 // The command line (main.rs) calls these steps in a fixed order, controlled by its arguments. Decisions which need the user
 // (EPK mismatch) are callbacks, output to the console is left to the caller.
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -639,7 +640,11 @@ impl Session {
         self.xcp_client.find_characteristics(pattern)
     }
 
-    /// A calibration parameter by name, with its current value uploaded from the target if connected
+    /// A calibration parameter by name, with its current value if connected
+    /// The value of a parameter inside a calibration segment is read from the target once in a connection, together with its default
+    /// value (modified_parameters): the calibration data of a target changes only by the writes of this session while it is connected.
+    /// A parameter outside the calibration segments may be changed by the application, it is read each time.
+    /// Do not drop the future before it is ready, the XCP access of the target may be on the default page
     pub async fn read_parameter(&mut self, name: &str) -> crate::Result<ParameterInfo> {
         let h: XcpCalibrationObjectHandle = self.xcp_client.create_calibration_object(name).await?;
         let connected = self.xcp_client.is_connected();
@@ -685,9 +690,13 @@ impl Session {
         self.xcp_client.is_characteristic(name)
     }
 
-    /// Upload the current value of a measurement or calibration object from the target (polling)
+    /// The current value of a measurement or calibration object, uploaded from the target (polling). A calibration parameter inside a
+    /// calibration segment is uploaded once in a connection, as for read_parameter
     /// Returns the physical values of all elements and the unit
     pub async fn read_value(&mut self, name: &str) -> crate::Result<(Vec<A2lValue>, String)> {
+        if let Some(value) = self.xcp_client.read_segment_value(name).await? {
+            return Ok(value);
+        }
         Ok(self.xcp_client.upload_value(name).await?)
     }
 
@@ -779,6 +788,9 @@ impl Session {
         }
         info!("Setting {} element(s) of {} calibration variable(s)", writes.len(), parameters.len());
 
+        // The target refuses writes while the XCP access is on the default page
+        self.xcp_client.restore_working_page().await?;
+
         // A modify group around more than one element
         let mut grouped = false;
         if writes.len() > 1 && !self.modify_groups_refused {
@@ -800,6 +812,8 @@ impl Session {
         // The group is ended also after a failed write: what was written is applied, as without a group
         if grouped {
             if let Err(e) = self.xcp_client.modify_end().await {
+                // Not known what the target applied
+                self.xcp_client.invalidate_calibration_objects();
                 if result.is_ok() {
                     result = Err(format!("Failed to end the modify group: {}", e));
                 }
@@ -885,6 +899,58 @@ impl Session {
             return Err(crate::Error::NotConnected);
         }
         Ok(self.xcp_client.reset_calibration_segments().await?)
+    }
+
+    /// Names of the calibration parameters, sorted, which do not have their default value: the value on the working page of their calibration
+    /// segment differs from the one on the reference page (default page), which reset_parameters copies to the working page. Compared
+    /// byte by byte. changes are values which are not written yet, as for write_parameters: they are compared in place of the ones in
+    /// the target.
+    /// A parameter outside the calibration segments has no default value and is never in the list, nor is one which the target refuses
+    /// to read, or any of a target without calibration pages. The first call in a connection reads all parameters from the target,
+    /// see read_parameter, the following ones nothing. The default values are the same until the end of the connection, also after
+    /// freeze_parameters
+    pub async fn modified_parameters(&mut self, changes: &[(&str, &[(usize, f64)])]) -> crate::Result<Vec<String>> {
+        if !self.xcp_client.is_connected() {
+            return Err(crate::Error::NotConnected);
+        }
+        // Offset and bytes of the changes of a parameter
+        let mut changed: HashMap<&str, Vec<(usize, Vec<u8>)>> = HashMap::new();
+        for &(name, elements) in changes {
+            let addr = self.xcp_client.parameter_info(name).map_or(0, |info| info.a2l_addr.addr);
+            let (_, writes) = self.element_writes(name, elements)?;
+            let offsets = writes.into_iter().map(|(element, bytes)| (element.wrapping_sub(addr) as usize, bytes));
+            changed.entry(name).or_default().extend(offsets);
+        }
+        let mut modified = Vec::new();
+        for handle in self.xcp_client.create_segment_calibration_objects().await? {
+            let object = self.xcp_client.get_calibration_object(handle);
+            let is_modified = match changed.get(object.get_name()) {
+                Some(changes) => object.is_modified_with(changes),
+                None => object.is_modified(),
+            };
+            if is_modified {
+                modified.push(object.get_name().to_string());
+            }
+        }
+        modified.sort();
+        Ok(modified)
+    }
+
+    /// The target can store its calibration parameters permanently, valid when connected
+    /// An XCPlite application says so if it was built with persistence, whether it was started with it shows freeze_parameters
+    pub fn can_freeze(&self) -> bool {
+        self.xcp_client.freeze_supported()
+    }
+
+    /// Make the present values of all calibration parameters the default values: the target stores the working pages of its
+    /// calibration segments permanently, the EPK segment is left out. They are the default values from the next start of the target
+    /// on, until then modified_parameters and reset_parameters use the old ones. The application must use the working page of
+    /// every segment. Returns the number of segments stored
+    pub async fn freeze_parameters(&mut self) -> crate::Result<usize> {
+        if !self.xcp_client.is_connected() {
+            return Err(crate::Error::NotConnected);
+        }
+        Ok(self.xcp_client.freeze_calibration_segments().await?)
     }
 
     //------------------------------------------------------------------------
@@ -1113,5 +1179,14 @@ mod tests {
     async fn test_reset_parameters_not_connected() {
         let mut session = Session::new(TransportProtocol::Udp, "127.0.0.1:5555".parse().unwrap());
         assert!(matches!(session.reset_parameters().await, Err(crate::Error::NotConnected)));
+    }
+
+    // Both need a connection
+    #[tokio::test]
+    async fn test_modified_and_freeze_not_connected() {
+        let mut session = Session::new(TransportProtocol::Udp, "127.0.0.1:5555".parse().unwrap());
+        assert!(matches!(session.modified_parameters(&[]).await, Err(crate::Error::NotConnected)));
+        assert!(matches!(session.freeze_parameters().await, Err(crate::Error::NotConnected)));
+        assert!(!session.can_freeze());
     }
 }

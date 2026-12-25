@@ -49,6 +49,7 @@ pub const CC_GET_STATUS: u8 = 0xFD;
 pub const CC_SYNC: u8 = 0xFC;
 pub const CC_GET_COMM_MODE_INFO: u8 = 0xFB;
 pub const CC_GET_ID: u8 = 0xFA;
+pub const CC_SET_REQUEST: u8 = 0xF9;
 pub const CC_SET_MTA: u8 = 0xF6;
 pub const CC_UPLOAD: u8 = 0xF5;
 pub const CC_SHORT_UPLOAD: u8 = 0xF4;
@@ -105,6 +106,12 @@ pub const CAL_PAGE_MODE_XCP: u8 = 0x02;
 // XCPlite calibration page numbers
 pub const CAL_PAGE_WORKING: u8 = 0; // RAM
 pub const CAL_PAGE_DEFAULT: u8 = 1; // FLASH
+
+// XCP set segment mode
+pub const SEGMENT_MODE_FREEZE: u8 = 0x01;
+
+// XCP set request mode
+pub const SET_REQUEST_MODE_STORE_CAL: u8 = 0x01;
 
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // XCP error type
@@ -282,6 +289,7 @@ pub enum XcpCommand {
     Sync = CC_SYNC as isize,
     Nop = CC_NOP as isize,
     GetId = CC_GET_ID as isize,
+    SetRequest = CC_SET_REQUEST as isize,
     SetCalPage = CC_SET_CAL_PAGE as isize,
     GetCalPage = CC_GET_CAL_PAGE as isize,
     GetPageProcessorInfo = CC_GET_PAG_PROCESSOR_INFO as isize,
@@ -329,6 +337,7 @@ impl From<u8> for XcpCommand {
             CC_SYNC => XcpCommand::Sync,
             CC_NOP => XcpCommand::Nop,
             CC_GET_ID => XcpCommand::GetId,
+            CC_SET_REQUEST => XcpCommand::SetRequest,
             CC_SET_CAL_PAGE => XcpCommand::SetCalPage,
             CC_GET_CAL_PAGE => XcpCommand::GetCalPage,
             CC_GET_PAG_PROCESSOR_INFO => XcpCommand::GetPageProcessorInfo,

@@ -5,10 +5,14 @@ All notable changes to xcpclient are documented in this file. Changes to the XCP
 xcpclient is released together with XCPlite. Each entry names the xcpclient version (`version` in `Cargo.toml`) and the XCPlite version it was released with.
 
 
-## Unreleased
+## [4.5.0] - XCPlite V2.5.0
 
 - `Error::NotAvailable`: the target does not provide its A2L or ELF file for an upload. Before, this was a text like every other failure of an upload.
 - `Session::a2l_name`: the name of the A2L file the target reports.
+- A calibration object holds the value and the default value of its parameter, all elements of an array. Both are read once per connection for a parameter inside a calibration segment, writes, `reset_parameters` and `download_parameters` keep them up to date; `read_parameter` and `read_value` do not upload it again. A parameter outside the calibration segments is read each time as before, it has no default value. To read the default values, only the XCP access is switched to the default page and back, the application goes on with its values.
+- `Session::modified_parameters`: the names of the calibration parameters which do not have their default value.
+- `Session::freeze_parameters`: the target stores its working pages permanently, they are the default values from its next start on (`SET_SEGMENT_MODE`, `SET_REQUEST` `STORE_CAL`). `Session::can_freeze`: the target supports it.
+- A target built with a single calibration page (`OPTION_CAL_SEGMENTS_SINGLE_PAGE`) is supported: loading its A2L file failed at the unknown command `GET_CAL_PAGE`.
 
 ## [4.4.0] - XCPlite V2.5.0
 

@@ -563,10 +563,12 @@ async fn test_calibration(xcp_client: &mut XcpClient) -> bool {
                 return false;
             }
         }
-        // The cached value must be uploaded again by the reset
+        // The cached value must be the default value, as the one in the target
+        let cached = xcp_client.get_value_u64(counter_max);
+        xcp_client.read_value_u64(counter_max).await.unwrap();
         v = xcp_client.get_value_u64(counter_max);
         info!("RAM counter_max={} after reset", v);
-        if v != flash_counter_max {
+        if v != flash_counter_max || cached != v {
             error!("params.counter_max after reset is {}, expected the default value {}", v, flash_counter_max);
             return false;
         }

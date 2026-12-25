@@ -15,7 +15,7 @@ flowchart LR
 
   subgraph R["Rust (Cargo workspace tools/)"]
     direction TB
-    xcpclient["xcpclient 4.4.0<br/>lib + bin"]
+    xcpclient["xcpclient 4.5.0<br/>lib + bin"]
     bintool["bintool 0.2.0<br/>bin"]
   end
 
@@ -65,7 +65,7 @@ flowchart LR
 
 | Crate | Kind | Functionality | Depends on |
 |---|---|---|---|
-| `xcpclient` 4.4.0 | lib + bin `xcpclient` | Library: XCP on Ethernet client (`xcp_client`: protocol, transport, DAQ, calibration, A2L upload), `Session` (connect, read and write parameters, measure), ELF/DWARF reader (offline A2L generation from the `xcp_evts`/`xcp_cals` markers, see [OFFLINE_A2L.md](OFFLINE_A2L.md)), `.bin` reader, A2L fix-up of event ids and segment numbers, measurement writers (`DaqWriter` trait; MDF, MCAP, CSV, Perfetto, console, value store). Binary: the command line tool (feature `cli`, default); feature `mcp` adds an MCP server mode for AI assistants, see [MCP.md](MCP.md). Prepared for crates.io (`cargo publish --dry-run` passes), not published yet. | `xcp_registry` 0.2 (crates.io, `a2l_reader`), tokio, gimli, object, mcap |
+| `xcpclient` 4.5.0 | lib + bin `xcpclient` | Library: XCP on Ethernet client (`xcp_client`: protocol, transport, DAQ, calibration, A2L upload), `Session` (connect, read and write parameters, measure), ELF/DWARF reader (offline A2L generation from the `xcp_evts`/`xcp_cals` markers, see [OFFLINE_A2L.md](OFFLINE_A2L.md)), `.bin` reader, A2L fix-up of event ids and segment numbers, measurement writers (`DaqWriter` trait; MDF, MCAP, CSV, Perfetto, console, value store). Binary: the command line tool (feature `cli`, default); feature `mcp` adds an MCP server mode for AI assistants, see [MCP.md](MCP.md). Prepared for crates.io (`cargo publish --dry-run` passes), not published yet. | `xcp_registry` 0.2 (crates.io, `a2l_reader`), tokio, gimli, object, mcap |
 | `bintool` 0.2.0 | bin `bintool` | `.bin` persistence files: dump, BIN → Intel-Hex, Intel-Hex → BIN. | clap, ihex, thiserror |
 
 The C/C++ library and tools are MIT licensed, the Rust tools MIT OR Apache-2.0. `build.sh` builds them with the targets `xcpclient`, `bintool` or `rust_tools`; see [BUILDING.md](BUILDING.md).

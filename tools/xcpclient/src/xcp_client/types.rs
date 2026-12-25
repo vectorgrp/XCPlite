@@ -379,7 +379,11 @@ impl XcpCalibrationObjectHandle {
     }
 }
 
-/// A calibration object with the value last read or written
+/// A calibration object with its value on the working page and its default value on the default page (reference page), the raw bytes
+/// of all elements. Both are read when it is created. The calibration data of a target does not change while it is connected,
+/// except by a write of the client, which updates the objects, so the object of a parameter inside a calibration segment stays valid
+/// until the end of the connection. A parameter outside the calibration segments is a variable of the application: it has no default
+/// value, and its value is read from the target whenever it is asked for
 #[derive(Debug)]
 pub struct XcpClientCalibrationObject {
     pub(super) name: String,
@@ -387,11 +391,20 @@ pub struct XcpClientCalibrationObject {
     pub(super) get_type: A2lType,
     pub(super) a2l_limits: A2lLimits,
     pub(super) conversion: A2lConversion,
+    /// Number of elements, 1 for a scalar
+    pub(super) count: usize,
+    /// Inside a calibration segment with calibration pages
+    pub(super) in_segment: bool,
+    /// The values are the ones in the target
+    pub(super) valid: bool,
     pub(super) value: Vec<u8>,
+    /// None for a parameter outside the calibration segments, for a target without calibration pages, and if the target refuses to
+    /// read it
+    pub(super) default_value: Option<Vec<u8>>,
 }
 
 impl XcpClientCalibrationObject {
-    /// Create a calibration object without a value
+    /// Create a calibration object of a scalar without a value
     /// The limits are physical values, conversion converts the raw value to the physical value
     pub fn new(name: &str, a2l_addr: A2lAddr, get_type: A2lType, a2l_limits: A2lLimits, conversion: A2lConversion) -> XcpClientCalibrationObject {
         XcpClientCalibrationObject {
@@ -400,7 +413,11 @@ impl XcpClientCalibrationObject {
             get_type,
             a2l_limits,
             conversion,
+            count: 1,
+            in_segment: false,
+            valid: false,
             value: Vec::new(),
+            default_value: None,
         }
     }
 
@@ -408,13 +425,17 @@ impl XcpClientCalibrationObject {
     pub fn get_name(&self) -> &str {
         &self.name
     }
-    /// Type of the object
+    /// Type of an element of the object
     pub fn get_a2l_type(&self) -> A2lType {
         self.get_type
     }
     /// Address of the object
     pub fn get_a2l_addr(&self) -> A2lAddr {
         self.a2l_addr
+    }
+    /// Size of all elements in bytes
+    pub fn get_size(&self) -> usize {
+        self.get_type.size * self.count
     }
     /// Limits from the A2L file
     pub fn get_a2l_limits(&self) -> A2lLimits {
@@ -432,11 +453,43 @@ impl XcpClientCalibrationObject {
     pub fn set_value(&mut self, bytes: &[u8]) {
         self.value = bytes.to_vec();
     }
-    /// The cached value, little endian bytes
+    /// The cached value of all elements, little endian bytes
     pub fn get_value(&mut self) -> &[u8] {
         &self.value
     }
-    /// The cached value as an unsigned integer
+    /// The value is not the default value, compared byte by byte. False if there is no default value
+    pub fn is_modified(&self) -> bool {
+        self.default_value.as_ref().is_some_and(|default_value| *default_value != self.value)
+    }
+    /// As is_modified, after these changes: offset in the object and bytes
+    pub(crate) fn is_modified_with(&self, changes: &[(usize, Vec<u8>)]) -> bool {
+        let mut value = self.value.clone();
+        for (offset, bytes) in changes {
+            if let Some(element) = value.get_mut(*offset..offset + bytes.len()) {
+                element.copy_from_slice(bytes);
+            }
+        }
+        self.default_value.as_ref().is_some_and(|default_value| *default_value != value)
+    }
+    /// The physical values of all elements, the label for an enum, None if it is not a basic type value
+    pub fn get_physical_values(&self) -> Option<Vec<A2lValue>> {
+        if self.get_type.size == 0 || self.value.is_empty() {
+            return None;
+        }
+        let elements = self.value.chunks_exact(self.get_type.size);
+        elements.map(|bytes| self.get_type.decode(bytes).map(|raw| self.conversion.convert(raw))).collect()
+    }
+    /// The part of size bytes at an address which is inside the object: its offsets in the object, and in the bytes
+    pub(super) fn overlap(&self, ext: u8, addr: u32, size: usize) -> Option<(std::ops::Range<usize>, std::ops::Range<usize>)> {
+        let (object, bytes) = (self.a2l_addr.addr as u64, addr as u64);
+        let start = object.max(bytes);
+        let end = (object + self.get_size() as u64).min(bytes + size as u64);
+        if self.a2l_addr.ext != ext || start >= end {
+            return None;
+        }
+        Some(((start - object) as usize..(end - object) as usize, (start - bytes) as usize..(end - bytes) as usize))
+    }
+    /// The cached value as an unsigned integer, the first element of an array
     pub fn get_value_u64(&self) -> u64 {
         let mut value = 0u64;
         for i in (0..self.get_type.size).rev() {
@@ -445,7 +498,7 @@ impl XcpClientCalibrationObject {
         }
         value
     }
-    /// The cached value as a signed integer
+    /// The cached value as a signed integer, the first element of an array
     pub fn get_value_i64(&self) -> i64 {
         let size = self.get_type.size;
         let mut value: i64 = if self.value[size - 1] & 0x80 != 0 { -1 } else { 0 };

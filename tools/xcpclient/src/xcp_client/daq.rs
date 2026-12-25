@@ -490,15 +490,7 @@ impl XcpClient {
         }
         let a2l_addr = o.get_a2l_addr();
         let a2l_type = o.get_a2l_type();
-        // One SHORT_UPLOAD if the value fits into a response, SET_MTA and as many UPLOADs as needed otherwise
-        let max_short = (self.max_cto_size as usize).saturating_sub(1).min(255);
-        let data = if size <= max_short {
-            let resp = self.short_upload(a2l_addr.addr, a2l_addr.ext, size as u8).await?;
-            resp[1..=size].to_vec()
-        } else {
-            self.set_mta(a2l_addr.ext, a2l_addr.addr).await?;
-            self.upload_memory_block(size as u32).await?
-        };
+        let data = self.upload_bytes(a2l_addr.ext, a2l_addr.addr, size).await?;
         let values: Option<Vec<A2lValue>> = data
             .chunks_exact(a2l_type.size.max(1))
             .map(|bytes| a2l_type.decode(bytes).map(|raw| o.get_conversion().convert(raw)))

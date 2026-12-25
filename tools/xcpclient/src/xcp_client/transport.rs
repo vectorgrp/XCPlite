@@ -363,6 +363,11 @@ impl XcpClient {
         T: XcpTextDecoder + Send + 'static,
         D: XcpDaqDecoder + Send + 'static,
     {
+        // The calibration data may have changed since the last connection
+        self.invalidate_calibration_objects();
+        self.no_calibration_pages = false;
+        self.default_page_access = false;
+
         // Create socket
         let socket = if self.protocol == TransportProtocol::Tcp {
             // Create TCP socket and connect

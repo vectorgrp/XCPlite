@@ -77,6 +77,19 @@ impl XcpClient {
         Ok(())
     }
 
+    /// Set the mode of a segment (SET_SEGMENT_MODE), SEGMENT_MODE_FREEZE selects it for store_cal
+    pub async fn set_segment_mode(&mut self, segment: u8, mode: u8) -> Result<(), Box<dyn Error>> {
+        self.send_command(XcpCommandBuilder::new(CC_SET_SEGMENT_MODE).add_u8(mode).add_u8(segment).build()).await?;
+        Ok(())
+    }
+
+    /// Store the selected segments permanently (SET_REQUEST, STORE_CAL)
+    pub async fn store_cal(&mut self) -> Result<(), Box<dyn Error>> {
+        self.send_command(XcpCommandBuilder::new(CC_SET_REQUEST).add_u8(SET_REQUEST_MODE_STORE_CAL).add_u16(0).build())
+            .await?;
+        Ok(())
+    }
+
     //------------------------------------------------------------------------
     // XCP memory access services (calibration and polling of measurement values)
 
@@ -89,22 +102,26 @@ impl XcpClient {
     }
 
     /// Write bytes to an address (SHORT_DOWNLOAD), the data must fit into one command packet
+    /// The calibration objects at this address get the value
     pub async fn short_download(&mut self, addr: u32, ext: u8, data_bytes: &[u8]) -> Result<(), Box<dyn Error>> {
         let len: u8 = data_bytes
             .len()
             .try_into()
             .map_err(|_| Box::new(XcpError::new(CRC_CMD_SYNTAX, CC_SHORT_DOWNLOAD)) as Box<dyn Error>)?;
         trace!("short_download addr={}:{:08X},{} data={:?}", ext, addr, len, data_bytes);
-        self.send_command(
-            XcpCommandBuilder::new(CC_SHORT_DOWNLOAD)
-                .add_u8(len)
-                .add_u8(0)
-                .add_u8(ext)
-                .add_u32(addr)
-                .add_u8_slice(data_bytes)
-                .build(),
-        )
-        .await?;
+        let result = self
+            .send_command(
+                XcpCommandBuilder::new(CC_SHORT_DOWNLOAD)
+                    .add_u8(len)
+                    .add_u8(0)
+                    .add_u8(ext)
+                    .add_u32(addr)
+                    .add_u8_slice(data_bytes)
+                    .build(),
+            )
+            .await;
+        self.calibration_data_written(ext, addr, data_bytes, result.is_ok());
+        result?;
         Ok(())
     }
 
@@ -167,6 +184,17 @@ impl XcpClient {
             result.extend_from_slice(&data[1..=n as usize]);
         }
         Ok(result)
+    }
+
+    /// Read size bytes from an address: one SHORT_UPLOAD if they fit into a response, SET_MTA and as many UPLOADs as needed otherwise
+    pub(super) async fn upload_bytes(&mut self, ext: u8, addr: u32, size: usize) -> Result<Vec<u8>, Box<dyn Error>> {
+        let max_short = (self.max_cto_size as usize).saturating_sub(1).min(255);
+        if size <= max_short {
+            let resp = self.short_upload(addr, ext, size as u8).await?;
+            return Ok(resp[1..=size].to_vec());
+        }
+        self.set_mta(ext, addr).await?;
+        self.upload_memory_block(size as u32).await
     }
 
     /// Write the bytes to the address set with set_mta, with as many DOWNLOAD commands as needed

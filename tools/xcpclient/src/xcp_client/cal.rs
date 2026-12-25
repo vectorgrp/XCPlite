@@ -46,6 +46,16 @@ pub struct XcpParameterInfo {
     pub conversion: A2lConversion,
 }
 
+/// The target answered with this error code
+fn is_xcp_error(e: &(dyn Error + 'static), code: u8) -> bool {
+    e.downcast_ref::<XcpError>().is_some_and(|e| e.get_error_code() == code)
+}
+
+/// The target answered with an error code, any other error is one of the client or of the connection (a timeout)
+fn is_refused(e: &(dyn Error + 'static)) -> bool {
+    e.downcast_ref::<XcpError>().is_some_and(|e| e.get_error_code() < ERROR_CMD_TIMEOUT)
+}
+
 /// An unknown command error of the calibration page commands becomes an explanation, other errors stay as they are
 fn cal_pages_unsupported(e: Box<dyn Error>) -> Box<dyn Error> {
     match e.downcast_ref::<XcpError>() {
@@ -64,6 +74,11 @@ fn calibration_instance<'a>(registry: &'a xcp_registry::Registry, name: &str) ->
         .filter(|instance| is_calibration_type(instance))
 }
 
+/// The calibration segment has calibration pages, the EPK segment is left out
+fn is_paged(cal_seg: &xcp_registry::McCalibrationSegment) -> bool {
+    cal_seg.get_name() != "epk" && cal_seg.get_number().is_some()
+}
+
 /// The axis described by a reference to an AXIS_PTS or the conversion of a fixed axis
 fn axis(axis_ref: Option<xcp_registry::McIdentifier>, axis_conv: Option<xcp_registry::McIdentifier>) -> Option<XcpAxis> {
     match (axis_ref, axis_conv) {
@@ -75,8 +90,8 @@ fn axis(axis_ref: Option<xcp_registry::McIdentifier>, axis_conv: Option<xcp_regi
 
 impl XcpClient {
     //------------------------------------------------------------------------
-    // XcpCalibrationObject, XcpCalibrationObjectHandle (index pointer to XcpCalibrationObject),
-    // XcpXcpCalibrationObjectHandle is assumed immutable and the actual value is cached
+    // XcpClientCalibrationObject, XcpCalibrationObjectHandle (index of an XcpClientCalibrationObject)
+    // The object of a parameter inside a calibration segment holds its value and its default value for the whole connection
 
     /// The calibration object of a handle
     pub fn get_calibration_object(&self, handle: XcpCalibrationObjectHandle) -> &XcpClientCalibrationObject {
@@ -145,52 +160,223 @@ impl XcpClient {
         Some(s)
     }
 
-    /// Create a calibration object by name from the registry and upload its current value from the XCP server
-    /// name may be a regular expression matching exactly one characteristic
-    pub async fn create_calibration_object(&mut self, name: &str) -> Result<XcpCalibrationObjectHandle, Box<dyn Error>> {
-        let registry = self.registry()?;
-        match calibration_instance(registry, name) {
-            None => Err(Box::new(XcpError::new(ERROR_NOT_FOUND, 0)) as Box<dyn Error>),
-            Some(instance) if is_struct_array(instance) => Err(format!(
+    // The calibration object of an instance of the registry, without its values
+    fn new_calibration_object(registry: &xcp_registry::Registry, instance: &xcp_registry::McInstance) -> Result<XcpClientCalibrationObject, Box<dyn Error>> {
+        let name = instance.get_name();
+        if is_struct_array(instance) {
+            return Err(format!(
                 "Characteristic {} is an array of structs which is not unrolled (--max-struct-array), it can not be calibrated",
                 name
             )
-            .into()),
-            Some(instance) => {
-                let (ext, addr) = instance.get_address().get_a2l_addr(registry);
-                let a2l_addr: A2lAddr = A2lAddr { ext, addr, event: None };
-                let a2l_type: A2lType = A2lType {
-                    size: instance.value_size(),
-                    encoding: instance.value_type().into(),
-                };
-                // Instances of a typedef (struct) have no limits, xcp_client supports only basic type instances
-                let (Some(lower), Some(upper)) = (instance.get_min(), instance.get_max()) else {
-                    return Err(format!("Characteristic {} is not a basic type value", name).into());
-                };
-                let a2l_limits: A2lLimits = A2lLimits { lower, upper };
-                let conversion = A2lConversion::from(instance);
-                let mut o = XcpClientCalibrationObject::new(instance.get_name(), a2l_addr, a2l_type, a2l_limits, conversion);
-                let size = o.get_type.size;
-                if size >= 256 {
-                    return Err(format!("Characteristic {} has {} bytes, values of more than 255 bytes are not supported", name, size).into());
+            .into());
+        }
+        let (ext, addr) = instance.get_address().get_a2l_addr(registry);
+        let a2l_addr: A2lAddr = A2lAddr { ext, addr, event: None };
+        let a2l_type: A2lType = A2lType {
+            size: instance.value_size(),
+            encoding: instance.value_type().into(),
+        };
+        // Instances of a typedef (struct) have no limits, xcp_client supports only basic type instances
+        let (Some(lower), Some(upper)) = (instance.get_min(), instance.get_max()) else {
+            return Err(format!("Characteristic {} is not a basic type value", name).into());
+        };
+        let mut o = XcpClientCalibrationObject::new(name, a2l_addr, a2l_type, A2lLimits { lower, upper }, A2lConversion::from(instance));
+        o.count = instance.x_dim().max(1) as usize * instance.y_dim().max(1) as usize;
+        let size = o.get_size();
+        if size == 0 {
+            return Err(format!("Characteristic {} has no bytes", name).into());
+        }
+        // Completely inside a calibration segment
+        o.in_segment = registry.cal_seg_list.0.iter().filter(|cal_seg| is_paged(cal_seg)).any(|cal_seg| {
+            let (start, end) = (cal_seg.addr as u64, cal_seg.addr as u64 + cal_seg.size as u64);
+            cal_seg.addr_ext == ext && addr as u64 >= start && addr as u64 + size as u64 <= end
+        });
+        Ok(o)
+    }
+
+    /// The calibration object of a characteristic of the registry, with its value and its default value from the XCP server
+    /// Inside a calibration segment both are read once in a connection, outside the value is read each time, see
+    /// XcpClientCalibrationObject. The XCP access must be on the working page. Do not drop the future before it is ready: the XCP
+    /// access would stay on the default page until the next access to a calibration object
+    pub async fn create_calibration_object(&mut self, name: &str) -> Result<XcpCalibrationObjectHandle, Box<dyn Error>> {
+        if self.is_connected() {
+            self.restore_working_page().await?;
+        }
+        let registry = self.registry()?;
+        let instance = calibration_instance(registry, name).ok_or_else(|| Box::new(XcpError::new(ERROR_NOT_FOUND, 0)) as Box<dyn Error>)?;
+        if let Some(&index) = self.calibration_object_index.get(instance.get_name())
+            && self.calibration_object_list[index].valid
+            && self.calibration_object_list[index].in_segment
+        {
+            return Ok(XcpCalibrationObjectHandle(index));
+        }
+        let mut objects = [Self::new_calibration_object(registry, instance)?];
+        if self.is_connected() {
+            self.upload_object_value(&mut objects[0]).await?;
+            self.complete_calibration_objects(&mut objects).await?;
+        }
+        let [o] = objects;
+        Ok(self.put_calibration_object(o))
+    }
+
+    /// Create the calibration objects of all characteristics inside a calibration segment, with their values. Those which are
+    /// there already are not read again. A characteristic which is not a basic type value, or which the target refuses to read, is
+    /// left out
+    pub async fn create_segment_calibration_objects(&mut self) -> Result<Vec<XcpCalibrationObjectHandle>, Box<dyn Error>> {
+        if !self.is_connected() {
+            return Err(Box::new(XcpError::new(ERROR_NOT_CONNECTED, 0)) as Box<dyn Error>);
+        }
+        let registry = self.registry()?;
+        let (mut handles, mut objects) = (Vec::new(), Vec::new());
+        for instance in registry.instance_list.into_iter().filter(|instance| is_characteristic(instance)) {
+            if let Some(&index) = self.calibration_object_index.get(instance.get_name())
+                && self.calibration_object_list[index].valid
+            {
+                if self.calibration_object_list[index].in_segment {
+                    handles.push(XcpCalibrationObjectHandle(index));
                 }
-                if self.is_connected() {
-                    let resp = self.short_upload(o.a2l_addr.addr, o.a2l_addr.ext, size as u8).await?;
-                    o.value = resp[1..=o.get_type.size].to_vec();
-                    trace!("upload {}: addr = {:?} type = {:?} limit={:?} value={:?}\n", name, a2l_addr, a2l_type, a2l_limits, o.value);
+                continue;
+            }
+            match Self::new_calibration_object(registry, instance) {
+                Ok(o) if o.in_segment => objects.push(o),
+                Ok(_) => {}
+                Err(e) => debug!("{}", e),
+            }
+        }
+        let mut readable = Vec::with_capacity(objects.len());
+        for mut o in objects {
+            match self.upload_object_value(&mut o).await {
+                Ok(()) => readable.push(o),
+                Err(e) if is_refused(e.as_ref()) => debug!("The target refuses to read {}: {}", o.name, e),
+                Err(e) => return Err(e),
+            }
+        }
+        self.complete_calibration_objects(&mut readable).await?;
+        handles.extend(readable.into_iter().map(|o| self.put_calibration_object(o)));
+        Ok(handles)
+    }
+
+    /// The physical values of all elements and the unit of a characteristic inside a calibration segment, from its calibration object
+    /// None for any other object, see upload_value
+    pub(crate) async fn read_segment_value(&mut self, name: &str) -> Result<Option<(Vec<A2lValue>, String)>, Box<dyn Error>> {
+        let in_segment = self
+            .registry
+            .as_ref()
+            .and_then(|registry| Self::new_calibration_object(registry, calibration_instance(registry, name)?).ok())
+            .is_some_and(|o| o.in_segment);
+        if !in_segment || !self.is_connected() {
+            return Ok(None);
+        }
+        let handle = self.create_calibration_object(name).await?;
+        let o = self.get_calibration_object(handle);
+        match o.get_physical_values() {
+            Some(values) => Ok(Some((values, o.get_conversion().unit().to_string()))),
+            None => Err(format!("{} is not a basic type value ({})", name, o.get_a2l_type()).into()),
+        }
+    }
+
+    // The object of a characteristic which was created before is replaced, its handle stays valid
+    fn put_calibration_object(&mut self, o: XcpClientCalibrationObject) -> XcpCalibrationObjectHandle {
+        if let Some(&index) = self.calibration_object_index.get(o.get_name()) {
+            self.calibration_object_list[index] = o;
+            return XcpCalibrationObjectHandle(index);
+        }
+        let index = self.calibration_object_list.len();
+        self.calibration_object_index.insert(o.get_name().to_string(), index);
+        self.calibration_object_list.push(o);
+        XcpCalibrationObjectHandle(index)
+    }
+
+    // Read the value of an object from the working page
+    async fn upload_object_value(&mut self, o: &mut XcpClientCalibrationObject) -> Result<(), Box<dyn Error>> {
+        self.restore_working_page().await?;
+        o.value = self.upload_bytes(o.a2l_addr.ext, o.a2l_addr.addr, o.get_size()).await?;
+        trace!(
+            "upload {}: addr = {:?} type = {:?} limit={:?} value={:?}",
+            o.name, o.a2l_addr, o.get_type, o.a2l_limits, o.value
+        );
+        Ok(())
+    }
+
+    // Objects which have their value get their default value, with the XCP access on the default page, and are valid then. The page
+    // the application uses is not touched
+    async fn complete_calibration_objects(&mut self, objects: &mut [XcpClientCalibrationObject]) -> Result<(), Box<dyn Error>> {
+        if objects.iter().any(|o| o.in_segment) && !self.no_calibration_pages {
+            // Only the XCP access: switching the page of the application (set_ecu_page) would disturb it
+            self.default_page_access = true;
+            let result = match self.set_xcp_page(CAL_PAGE_DEFAULT).await {
+                Ok(()) => self.upload_default_values(objects).await,
+                Err(e) if is_xcp_error(e.as_ref(), CRC_CMD_UNKNOWN) => {
+                    info!("The target has no calibration pages (SET_CAL_PAGE is unknown), there are no default values");
+                    self.no_calibration_pages = true;
+                    self.default_page_access = false;
+                    Ok(())
                 }
-                // The object of a characteristic which was created before is replaced, the list does not grow with every access
-                if let Some(index) = self.calibration_object_list.iter().position(|c| c.get_name() == o.get_name()) {
-                    self.calibration_object_list[index] = o;
-                    return Ok(XcpCalibrationObjectHandle(index));
+                Err(e) if is_refused(e.as_ref()) => {
+                    warn!("The target refuses the XCP access to the default page, there are no default values: {}", e);
+                    self.default_page_access = false;
+                    Ok(())
                 }
-                self.calibration_object_list.push(o);
-                Ok(XcpCalibrationObjectHandle(self.calibration_object_list.len() - 1))
+                // The command may have been executed, its response was lost
+                Err(e) => Err(e),
+            };
+            let restored = self.restore_working_page().await;
+            result?;
+            restored?;
+        }
+        for o in objects.iter_mut() {
+            o.valid = true;
+        }
+        Ok(())
+    }
+
+    // The default values, with the XCP access on the default page. A value which the target refuses to read is missing
+    async fn upload_default_values(&mut self, objects: &mut [XcpClientCalibrationObject]) -> Result<(), Box<dyn Error>> {
+        for o in objects.iter_mut().filter(|o| o.in_segment) {
+            match self.upload_bytes(o.a2l_addr.ext, o.a2l_addr.addr, o.get_size()).await {
+                Ok(default_value) => o.default_value = Some(default_value),
+                Err(e) if is_refused(e.as_ref()) => warn!("The target refuses to read the default value of {}: {}", o.name, e),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
+    // The XCP access back to the working page, if it may be on the default page. Tried again at the next access if it fails
+    pub(crate) async fn restore_working_page(&mut self) -> Result<(), Box<dyn Error>> {
+        if self.default_page_access {
+            self.set_xcp_page(CAL_PAGE_WORKING)
+                .await
+                .map_err(|e| format!("The XCP access could not be set back to the working page, the target may refuse to write parameters: {}", e))?;
+            self.default_page_access = false;
+        }
+        Ok(())
+    }
+
+    // The values of all calibration objects may differ from the ones in the target, they are read again
+    pub(crate) fn invalidate_calibration_objects(&mut self) {
+        self.calibration_object_list.iter_mut().for_each(|o| o.valid = false);
+    }
+
+    // A write to the working page: the objects at the address get the bytes. Every object, objects may overlap. After a failed write it
+    // is not known what the target has: they are not valid, and a later write does not change that, the next access reads them again
+    pub(super) fn calibration_data_written(&mut self, ext: u8, addr: u32, bytes: &[u8], ok: bool) {
+        for o in &mut self.calibration_object_list {
+            let Some((in_object, in_bytes)) = o.overlap(ext, addr, bytes.len()) else {
+                continue;
+            };
+            if !ok {
+                o.valid = false;
+            } else if in_object.len() == o.get_size() {
+                o.value = bytes[in_bytes].to_vec();
+            } else if let Some(value) = o.value.get_mut(in_object) {
+                value.copy_from_slice(&bytes[in_bytes]);
             }
         }
     }
 
     /// Write a raw unsigned integer value, its physical value is checked against the limits from the A2L file
+    /// The first element of an array
     pub async fn set_value_u64(&mut self, handle: XcpCalibrationObjectHandle, value: u64) -> Result<(), Box<dyn Error>> {
         let obj = &self.calibration_object_list[handle.0];
         if !obj.is_within_limits(A2lValue::Unsigned(value)) {
@@ -202,9 +388,7 @@ impl XcpClient {
             return Err(Box::new(XcpError::new(ERROR_LIMIT, 0)) as Box<dyn Error>);
         }
         let slice = &value.to_le_bytes()[0..size];
-        self.short_download(obj.a2l_addr.addr, obj.a2l_addr.ext, slice).await?;
-        self.calibration_object_list[handle.0].set_value(slice);
-        Ok(())
+        self.short_download(obj.a2l_addr.addr, obj.a2l_addr.ext, slice).await
     }
     /// Write a raw signed integer value, its physical value is checked against the limits from the A2L file
     pub async fn set_value_i64(&mut self, handle: XcpCalibrationObjectHandle, value: i64) -> Result<(), Box<dyn Error>> {
@@ -218,9 +402,7 @@ impl XcpClient {
             return Err(Box::new(XcpError::new(ERROR_LIMIT, 0)) as Box<dyn Error>);
         }
         let slice = &value.to_le_bytes()[0..size];
-        self.short_download(obj.a2l_addr.addr, obj.a2l_addr.ext, slice).await?;
-        self.calibration_object_list[handle.0].set_value(slice);
-        Ok(())
+        self.short_download(obj.a2l_addr.addr, obj.a2l_addr.ext, slice).await
     }
     /// Write a raw floating point value, its physical value is checked against the limits from the A2L file
     /// A value for an integer type is truncated
@@ -262,21 +444,18 @@ impl XcpClient {
             }
         };
         let slice = &value.to_le_bytes()[0..value_size];
-        self.short_download(obj.a2l_addr.addr, obj.a2l_addr.ext, slice).await?;
-        self.calibration_object_list[handle.0].set_value(slice);
-        Ok(())
+        self.short_download(obj.a2l_addr.addr, obj.a2l_addr.ext, slice).await
     }
 
-    /// Read the value from the XCP server and return it as an unsigned integer
+    /// Read the value from the XCP server, from the page the XCP access is on, and return it as an unsigned integer
+    /// This may be the default page: the value is not kept for the connection, create_calibration_object reads it again
     pub async fn read_value_u64(&mut self, index: XcpCalibrationObjectHandle) -> Result<u64, Box<dyn Error>> {
         let obj = &self.calibration_object_list[index.0];
-        let a2l_addr = obj.a2l_addr;
-        let get_type = obj.get_type;
-        let size = obj.get_type.size;
-        assert!(size < 256, "xcp_client currently supports only <256 byte values");
-        let resp = self.short_upload(a2l_addr.addr, a2l_addr.ext, size as u8).await?;
-        let value = resp[1..=get_type.size].to_vec();
-        self.calibration_object_list[index.0].value = value;
+        let (a2l_addr, size) = (obj.a2l_addr, obj.get_size());
+        let value = self.upload_bytes(a2l_addr.ext, a2l_addr.addr, size).await?;
+        let obj = &mut self.calibration_object_list[index.0];
+        obj.value = value;
+        obj.valid = false;
         Ok(self.get_value_u64(index))
     }
 
@@ -317,11 +496,30 @@ impl XcpClient {
     //---------------------------------------------------------------------------------
     // Calibration page management
 
+    /// Number and name of the calibration segments with calibration pages, without the EPK segment
+    fn paged_segments(&self) -> Result<Vec<(u8, String)>, Box<dyn Error>> {
+        Ok(self
+            .registry()?
+            .cal_seg_list
+            .0
+            .iter()
+            .filter(|cal_seg| is_paged(cal_seg))
+            .filter_map(|cal_seg| cal_seg.get_number().map(|number| (number, cal_seg.get_name().to_string())))
+            .collect())
+    }
+
     /// Set all calibration segments to page 0, working page
+    /// Does nothing if the target has no commands for calibration pages: its segments have a single page
     pub async fn init_calibration_segments(&mut self) -> Result<(), Box<dyn Error>> {
         let calseg_numbers = self.registry()?.cal_seg_list.0.iter().filter_map(|cal_seg| cal_seg.get_number()).collect::<Vec<u8>>();
         for number in &calseg_numbers {
-            let ecu_page = self.get_ecu_page(*number).await?;
+            let ecu_page = match self.get_ecu_page(*number).await {
+                Err(e) if is_xcp_error(e.as_ref(), CRC_CMD_UNKNOWN) => {
+                    info!("The target has no calibration pages (GET_CAL_PAGE is unknown)");
+                    return Ok(());
+                }
+                page => page?,
+            };
             let xcp_page = self.get_xcp_page(*number).await?;
             info!("Calibration segment {}: ecu_page={}, xcp_page={}", number, ecu_page, xcp_page);
         }
@@ -341,14 +539,8 @@ impl XcpClient {
     /// The EPK segment is skipped. The XCP access of every segment must be on the working page, otherwise nothing is reset.
     /// Returns the number of segments reset
     pub async fn reset_calibration_segments(&mut self) -> Result<usize, Box<dyn Error>> {
-        let segments = self
-            .registry()?
-            .cal_seg_list
-            .0
-            .iter()
-            .filter(|cal_seg| cal_seg.get_name() != "epk")
-            .filter_map(|cal_seg| cal_seg.get_number().map(|number| (number, cal_seg.get_name().to_string())))
-            .collect::<Vec<(u8, String)>>();
+        self.restore_working_page().await?;
+        let segments = self.paged_segments()?;
 
         // Check all segments first, a refused segment must not leave the others already reset
         for (number, name) in &segments {
@@ -359,21 +551,57 @@ impl XcpClient {
         }
         for (number, name) in &segments {
             info!("Reset calibration segment {} (number={}) to its default values", name, number);
-            self.copy_cal_page(*number, CAL_PAGE_DEFAULT, *number, CAL_PAGE_WORKING)
-                .await
-                .map_err(cal_pages_unsupported)?;
+            if let Err(e) = self.copy_cal_page(*number, CAL_PAGE_DEFAULT, *number, CAL_PAGE_WORKING).await {
+                self.invalidate_calibration_objects();
+                return Err(cal_pages_unsupported(e));
+            }
         }
 
-        // The values of the calibration objects created before are uploaded again
-        for i in 0..self.calibration_object_list.len() {
-            let (addr, ext, size) = {
-                let o = &self.calibration_object_list[i];
-                (o.a2l_addr.addr, o.a2l_addr.ext, o.get_type.size)
-            };
-            let resp = self.short_upload(addr, ext, size as u8).await?;
-            self.calibration_object_list[i].set_value(&resp[1..=size]);
+        // The value of a calibration object is its default value now, one without is read again
+        for o in self.calibration_object_list.iter_mut().filter(|o| o.in_segment) {
+            match &o.default_value {
+                Some(default_value) => o.value.clone_from(default_value),
+                None => o.valid = false,
+            }
         }
 
+        Ok(segments.len())
+    }
+
+    /// Store the working pages of all calibration segments permanently in the target, they are its default pages from its next start
+    /// on (SET_SEGMENT_MODE with the freeze bit, SET_REQUEST STORE_CAL). The EPK segment is skipped.
+    /// The target stores the page the application uses, this must be the working page of every segment, otherwise nothing is stored.
+    /// Returns the number of segments stored
+    pub async fn freeze_calibration_segments(&mut self) -> Result<usize, Box<dyn Error>> {
+        let segments = self.paged_segments()?;
+        if segments.is_empty() {
+            return Ok(0);
+        }
+        if !self.freeze_supported {
+            return Err("The target can not store its calibration segments (freeze)".into());
+        }
+
+        // Check all segments first
+        for (number, name) in &segments {
+            match self.get_ecu_page(*number).await {
+                Ok(CAL_PAGE_WORKING) => {}
+                Ok(_) => return Err(format!("Calibration segment {name}: the application uses the default page, set it to the working page first").into()),
+                // Without commands for calibration pages, there is only the working page
+                Err(e) if is_xcp_error(e.as_ref(), CRC_CMD_UNKNOWN) => break,
+                Err(e) => return Err(e),
+            }
+        }
+        for (number, name) in &segments {
+            info!("Freeze calibration segment {} (number={})", name, number);
+            self.set_segment_mode(*number, SEGMENT_MODE_FREEZE).await?;
+        }
+        self.store_cal().await.map_err(|e| {
+            if is_xcp_error(e.as_ref(), CRC_ACCESS_DENIED) {
+                "The target refused to store its calibration segments: it runs without persistence (XCP_MODE_PERSISTENCE), or it can not write its persistence file".into()
+            } else {
+                e
+            }
+        })?;
         Ok(segments.len())
     }
 
@@ -476,11 +704,14 @@ impl XcpClient {
         drop(hex_ranges);
         drop(file_content);
 
+        self.restore_working_page().await?;
         let segment_count = downloads.len();
         for (seg_index, seg_name, addr_ext, addr, data) in downloads {
             info!(" Load segment {} (index={} addr={}:0x{:08X} length={})", seg_name, seg_index, addr_ext, addr, data.len());
             self.set_mta(addr_ext, addr).await?;
-            self.download_memory_block(&data).await?;
+            let result = self.download_memory_block(&data).await;
+            self.calibration_data_written(addr_ext, addr, &data, result.is_ok());
+            result?;
             debug!("  Downloaded {} bytes to segment {}", data.len(), seg_name);
         }
 

@@ -12,6 +12,7 @@
 use log::{debug, error, info, trace, warn};
 
 use parking_lot::Mutex;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -231,6 +232,9 @@ pub struct XcpClient {
     cmd_send_time: Option<tokio::time::Instant>, // Local time directly before the last command was sent
 
     calibration_object_list: Vec<XcpClientCalibrationObject>,
+    calibration_object_index: HashMap<String, usize>, // Name to index in calibration_object_list
+    no_calibration_pages: bool,                       // The XCP server answered SET_CAL_PAGE with ERR_CMD_UNKNOWN
+    default_page_access: bool,                        // The XCP access may be on the default page: set before it is switched there, cleared when it is back
     measurement_object_list: Vec<XcpClientMeasurementObject>,
 
     // Event id used for the DAQ measurement of objects without a fixed event (global variables), None: such objects can not be measured
@@ -275,6 +279,9 @@ impl XcpClient {
             max_odt_entry_size: 255,
             registry: None,
             calibration_object_list: Vec::new(),
+            calibration_object_index: HashMap::new(),
+            no_calibration_pages: false,
+            default_page_access: false,
             measurement_object_list: Vec::new(),
             default_event: None,
             write_daq_multiple: true,
@@ -294,6 +301,7 @@ impl XcpClient {
     /// Set the registry with the measurement and calibration objects of the target
     pub fn set_registry(&mut self, registry: xcp_registry::Registry) {
         self.registry = Some(registry);
+        self.invalidate_calibration_objects();
     }
 
     /// Local time taken directly before the last command was sent to the socket
@@ -335,6 +343,11 @@ impl XcpClient {
     /// Number of calibration segments from GET_PAG_PROCESSOR_INFO, 0 if the server does not support segment information
     pub fn max_segments(&self) -> u8 {
         self.max_segments
+    }
+
+    /// The server can store the calibration segments permanently (GET_PAG_PROCESSOR_INFO), see freeze_calibration_segments
+    pub fn freeze_supported(&self) -> bool {
+        self.freeze_supported
     }
 
     /// Log the XCP protocol information obtained from the server
