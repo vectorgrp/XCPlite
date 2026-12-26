@@ -101,7 +101,7 @@ struct Args {
 
     // --udp
     /// Use UDP for XCP communication
-    #[arg(long, default_value_t = false, help_heading = "Connection")]
+    #[arg(long, default_value_t = true, help_heading = "Connection")]
     udp: bool,
 
     // --connect-mode

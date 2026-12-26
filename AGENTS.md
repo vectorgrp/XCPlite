@@ -153,7 +153,6 @@ The generator reads ELF files only. Executables built on macOS are Mach-O and ca
 
 xcpclient is the supporting library and tool for XCPlite, not a generic XCP client. It works with many modern XCP servers, but it may require what XCPlite provides, even if it is optional in XCP: do not add fallbacks for servers without it, refuse them at connect with a clear message (`unsupported_server`). Required are, among others, 32 bit fixed DAQ timestamps, `TIME_CORRELATION_PROPERTIES` with the extended format and `GET_DAQ_CLOCK`.
 
-`GET_DAQ_CLOCK` replaces `GET_STATUS` as alive check while measuring (`Session::check_connection`, once a second): the 32 bit DAQ timestamps are extended to the 64 bit value nearest to the target's clock. This needs a receive task which never stands still for 2 s; if it does, the computer is not suitable (found on a Raspberry Pi with an SD card) and the measurement is stopped with an error (`Session::measurement_stall`), not worked around.
 
 ### Shared-memory (SHM) multi-application mode (`docs/SHM.md`)
 
@@ -168,6 +167,14 @@ xcpclient is the supporting library and tool for XCPlite, not a generic XCP clie
 - `.clang-format`: LLVM base style, 4-space indent, no tabs, 180-column limit. One format config covers both C and C++ (`Language: Cpp`).
 - `.clang-tidy` defines the lint ruleset; run via `./build.sh lib tidy`.
 - C11 / C++17 required (C++20 on Windows). Language features load-bearing for A2L type detection: `_Generic` (C11) and compiler-specific type introspection.
+
+## How to work here
+- Don't create hard line breaks in md files.
+- Never commit. Stop at small steps which build and pass the tests, and draft a commit message for each.
+- Ask open design decisions with a recommendation before implementing.
+- xcpclient is a test client for xcplib and an A2L generator for application using xcplib. It does not promise to work with other XCP implementations and is no replacement for a measurement and calibration tool.
+- Check for a running example on port 5555 before and ask before stopping processes you did not start.
+- State what you verified and what you did not. 
 
 ## Known platform limitations
 

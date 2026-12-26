@@ -17,8 +17,7 @@
 #endif
 
 #define OPTION_PROJECT_NAME "fetchcontent_example_cpp"
-#include "build_number.h"
-#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
+#define OPTION_PROJECT_VERSION "V2.5.1" // EPK version string
 #define OPTION_USE_TCP false
 #define OPTION_SERVER_PORT 5555
 #define OPTION_SERVER_ADDR {0, 0, 0, 0}

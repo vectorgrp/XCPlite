@@ -5,8 +5,9 @@ All notable changes to xcpclient are documented in this file. Changes to the XCP
 xcpclient is released together with XCPlite. Each entry names the xcpclient version (`version` in `Cargo.toml`) and the XCPlite version it was released with.
 
 
-## [4.5.0] - XCPlite V2.5.0
+## [4.5.0]
 
+- Protocol default of the cli tool is now --udp.
 - `Error::NotAvailable`: the target does not provide its A2L or ELF file for an upload. Before, this was a text like every other failure of an upload.
 - `Session::a2l_name`: the name of the A2L file the target reports.
 - A calibration object holds the value and the default value of its parameter, all elements of an array. Both are read once per connection for a parameter inside a calibration segment, writes, `reset_parameters` and `download_parameters` keep them up to date; `read_parameter` and `read_value` do not upload it again. A parameter outside the calibration segments is read each time as before, it has no default value. To read the default values, only the XCP access is switched to the default page and back, the application goes on with its values.
@@ -14,7 +15,7 @@ xcpclient is released together with XCPlite. Each entry names the xcpclient vers
 - `Session::freeze_parameters`: the target stores its working pages permanently, they are the default values from its next start on (`SET_SEGMENT_MODE`, `SET_REQUEST` `STORE_CAL`). `Session::can_freeze`: the target supports it.
 - A target built with a single calibration page (`OPTION_CAL_SEGMENTS_SINGLE_PAGE`) is supported: loading its A2L file failed at the unknown command `GET_CAL_PAGE`.
 
-## [4.4.0] - XCPlite V2.5.0
+## [4.4.0]
 
 - Lost DAQ packets: a gap of 65536 packets or more was counted modulo 65536 (16 bit transport layer counter). The multiples of 65536 are now estimated from the time of the gap and the packet rate before it, with a warning in the log.
 - Timestamps of events slower than 2.147 s (half of 32 bits with 1 ns ticks) were wrong by multiples of 4.295 s. While measuring, `Session::check_connection` sends `GET_DAQ_CLOCK` instead of `GET_STATUS`, and the timestamps follow the clock of the target. The command line tool calls it once a second, an application should do the same.
@@ -23,8 +24,7 @@ xcpclient is released together with XCPlite. Each entry names the xcpclient vers
 - `TIME_CORRELATION_PROPERTIES` (extended format) and `GET_DAQ_CLOCK` are required: a server without them is refused at connect with a clear message (before, a plain command error at connect or at the measurement start).
 - `xcpclient::VERSION`: the version of the library.
 
-
-## [4.3.0] - XCPlite V2.5.0
+## [4.3.0]
 
 - Support for arrays and objects of any size. `--list-cal` shows the values of arrays, curves and axes, at most 16 elements.
 - New option `--max-struct-array <N>` to unroll arrays of structs
@@ -54,6 +54,21 @@ xcpclient library:
 - `Session::reset_parameters`: resets all calibration segments except the EPK segment to their default values by copying the default page to the working page (`COPY_CAL_PAGE`, `XcpClient::copy_cal_page`, `XcpClient::reset_calibration_segments`). Nothing is reset when the XCP access of a segment is on the default page; a target without calibration pages gives an error. `--test` checks it with `params.counter_max`.
 - The registry crate `xcp_registry` 0.2.3 from crates.io (was 0.1).
 - `tools/` is one Cargo workspace (`xcpclient`, `bintool`): a build in `tools/xcpclient` uses `tools/Cargo.lock` and writes its binary to `tools/target/<debug|release>/xcpclient`. `cargo install --path tools/xcpclient` works as before.
+
+Breaking changes of the command line tool:
+- The options `--sxi` and `--baud-rate` and the keys `sxi` and `baud_rate` of the configuration file are removed. The options are rejected as unknown.
+- `SERV_TEXT` messages of the target are written to the log, no longer to stdout.
+
+Breaking changes of the library (the modules `xcp_client`, `bin_reader` and `elf_reader` were public before):
+- The modules `bin_reader` and `elf_reader` are private, use `Session::load_a2l_with`, `Session::create_a2l`, `Session::upload_parameters` and `Session::download_parameters`.
+- `XcpClient::new(protocol: TransportProtocol, dest_addr, bind_addr)`: the protocol is the enum `TransportProtocol` (`Udp`, `Tcp`) instead of a string, the parameter `baud_rate` is removed.
+- `XcpClient::get_registry` returns `Option<&Registry>`, `None` without an A2L file.
+- `XcpDaqDecoder::start` returns `std::io::Result<()>`, every implementation of the trait must be adapted. New methods of the trait have a default.
+- `XcpClientCalibrationObject::new` has the additional parameter `conversion: A2lConversion`.
+- `XcpClient::load_calibration_segments_from_file` returns the number of segments (`Result<usize, _>`), `XcpClient::save_calibration_segments_to_file` is no longer public, use `Session::upload_parameters`.
+- `CMD_TIMEOUT`, `XcpTaskControl` and `DAQ_TIMESTAMP_SIZE` are no longer public.
+- The default of `XcpTextDecoder::decode` writes to the log (`log::info!`) instead of stdout.
+- The minimum Rust version is 1.90 (`rust-version` in `Cargo.toml`).
 
 MCP server:
 - New MCP server mode (`--mcp`, `--mcp-read-only`, `--mcp-dir`, cargo feature `mcp`, default off: `cargo install --path . --locked --features mcp`): xcpclient offers its functions as tools to an AI assistant and keeps the XCP connection between the tool calls, see `docs/MCP.md`. The MCP server is part of the command line tool, not of the library.

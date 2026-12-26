@@ -349,7 +349,7 @@ tokio = { version = "1", features = ["full"] }
 
 The cargo feature `cli` (on by default) builds the command line tool with clap, figment and env_logger, `mcp` (off by default) adds its MCP server mode. The MCP server is part of the command line tool, not of the library. A program which uses the library needs neither: `default-features = false`.
 
-The API documentation is built with `cargo doc --no-deps --open` in `tools/xcpclient`, its first page shows a short program.
+[docs/API.md](docs/API.md) is a compact overview of the library API. The API documentation is built with `cargo doc --no-deps --open` in `tools/xcpclient`, its first page shows a short program.
 
 ### Example programs
 

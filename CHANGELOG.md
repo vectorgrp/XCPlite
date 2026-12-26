@@ -7,31 +7,45 @@ The changes of the `xcpclient` tool are documented in [tools/xcpclient/CHANGELOG
 
 ## [V2.5.0] (planned, unreleased)
 
-- Standard configuration default XCPTL_MAX_DTO_SIZE is (XCPTL_MAX_SEGMENT_SIZE - 8)
-- Standard configuration default OPTION_DAQ_MEM_SIZE is (1024 * 16)
-- New experimental option XCP_ENABLE_DAQ_CONTEXT_LIST (default on for thread_context_demo, does nothing when not used)
-- New experimental option XCP_ENABLE_DAQ_VLSD (default on for point_cloud_demo, does nothing when not used)
-- xcpclient 4.5.0, see [tools/xcpclient/CHANGELOG.md](tools/xcpclient/CHANGELOG.md).
-- `tools/` is one Cargo workspace (`xcpclient`, `bintool`), one `tools/Cargo.lock`
-- The Rust tools are licensed under MIT OR Apache-2.0
-- Table-free CRC-16/CCITT implementation is default, modifies #164, OPTION_CRC16_CCITT_TABLE_FREE ignored, enable table with OPTION_CRC16_CCITT_TABLE
+Default configuration changes:
+
+- The default of `XCPTL_MAX_DTO_SIZE` is now `XCPTL_MAX_SEGMENT_SIZE-8` (was 1024) when using the variable entry size queue. A DTO may fill a complete UDP datagram. The fixed size queue keeps 248.
+- The default of `OPTION_DAQ_MEM_SIZE` is `(1024 * 16)` (was `(2048 * 6)`). The `rtos` configuration keeps its own value.
+
+Pull requests merged:
 - Fix build.sh install paths containing spaces (#158)
 - Report calibration persistence failures on file close (#160)
 - Handle allocation failures in queue32 (#161)
 - Fix FreeRTOS clock scaling at non-divisor tick rates (#162)
 - Reduce vectored transmit stack usage (#163)
+- Read the DAQ event clock only for events with a DAQ list (#165)
 - Fix DAQ prescaler configuration when XCP_ENABLE_DAQ_PRESCALER is enabled (#166)
 - Fix DAQ prescaler readback (#167)
 - Centralize event metadata lookup and validate event IDs (#168)
 - Optimize linear regression filter (#169)
 - Do not let a second XCP server bind the same port: no SO_REUSEADDR on the UDP socket and on the TCP listen socket on Windows (#171)
-- Read the DAQ event clock only for events with a DAQ list (#165)
+
+Examples:
+- Changes in examples multi_thread_demo, thread_context_demo and point_cloud_demo.
+- All examples take their EPK from `build_number.h` (`OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER`). The root `CMakeLists.txt` writes this file into the build directory and increments the number on every cmake run, only when XCPlite is the top level project. So every build changes the EPK of the examples.
+
+Minor changes:
+- The lock-free atomics check of the calibration segments accepts `ATOMIC_*_LOCK_FREE` 1 on `ESP_PLATFORM`, must be in internal RAM.
 - The Ethernet transport layer takes TCP or UDP from the transport selected at init, no longer from the state of the TCP listen socket
-- A freeze of calibration segments which are not in the persistence file is refused and changes nothing
+- Table-free CRC-16/CCITT implementation is default, modifies #164.
+- A calibration freeze with segments which are not in the persistence file is refused.
+
+Rust tools:
+- xcpclient 4.5.0 has breaking changes in the new library interface, see [tools/xcpclient/CHANGELOG.md](tools/xcpclient/CHANGELOG.md).
+- All Rust tools (`tools/`) is one Cargo workspace (`xcpclient`, `bintool`), one `tools/Cargo.lock`
+- Rust tools are licensed under MIT OR Apache-2.0
+
+Experimental:
+- New experimental option `OPTION_DAQ_VLSD` (`XCP_ENABLE_DAQ_VLSD`), VLSD DAQ lists, see [docs/VLSD.md](docs/VLSD.md). It is defined in `src/xcplib_cfg.h`, so it is on in the default configuration for every application, and off in all other configurations. It does nothing until a client sets the non-standard bit 0x80 (`DAQ_MODE_VLSD`) in `SET_DAQ_LIST_MODE`; without the option this bit is refused with `CRC_OUT_OF_RANGE`. The target trusts the 32 bit length field the ODT entry of such a DAQ list points to and reads this number of bytes behind it, a client must set the bit only for objects registered with `A2lCreateVlsdObject`. New public header `inc/xcplib_vlsd.h`: `A2lCreateVlsdObject`, `A2lCreateVlsdObject_`, C++ `A2L_MEAS_VLSD` as a component of `DaqEventVar`/`DaqEventAtVar`. The C macro needs `__typeof__`.
+- New experimental option XCP_ENABLE_DAQ_CONTEXT_LIST (default on for thread_context_demo, does nothing when not used)
 
 
-
-## [V2.4.4]
+## [V2.4.5]
 
 - Fix unaligned source reads in XcpWriteMta (#149)
 - Bugfix queue64f (#157)
