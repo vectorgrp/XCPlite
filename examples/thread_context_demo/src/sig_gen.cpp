@@ -16,12 +16,8 @@ Depending on calibration parameters ampl, phase, offset and period
 #include "a2l.hpp"    // for A2l generation application programming interface
 #include "xcplib.hpp" // for application programming interface
 
+#include "main.hpp" // for kSignalGeneratorCount, OPTION_SIMULATE_WORK, OPTION_LATENCY_HISTOGRAM, OPTION_CONTEXT, OPTION_SPAN
 #include "sig_gen.hpp"
-
-#ifndef OPTION_DAQ_CONTEXT_LIST
-#define DaqSpan(name)
-#define DaqEventCtxVar DaqEventVar
-#endif
 
 namespace signal_generator {
 
@@ -62,7 +58,7 @@ std::optional<SampleT> SampleQueue::Poll() {
     SimulateWork(200); // 200us, polling a sample must take less time than the signal generators need to produce one
 
 // Link the span 'poll' to the producer span of the instance which calculated the sample, in the context of the caller
-#ifdef OPTION_DAQ_CONTEXT_LIST
+#if defined(OPTION_CONTEXT) && defined(OPTION_SPAN)
     xcp::LinkSpan(sample->link);
 #endif
 
@@ -132,7 +128,7 @@ double SignalGenerator::Clip(double input) {
 // Constructor - creates the signal generator with the given index, instance name and parameters
 SignalGenerator::SignalGenerator(uint32_t index, const char *instance_name, const SignalParametersT *params, SampleQueue &queue)
     : signal_parameters_(instance_name, params),
-#ifdef OPTION_DAQ_CONTEXT_LIST
+#ifdef OPTION_CONTEXT
       context_(instance_name),
 #endif
       index_(index), instance_name_(instance_name), queue_(queue) {
@@ -216,7 +212,7 @@ void SignalGenerator::Task() {
 
 // Attach the context propagated to this instance to this thread
 // The context was created in the thread which constructed the instance, a new thread does not inherit a context
-#ifdef OPTION_DAQ_CONTEXT_LIST
+#ifdef OPTION_CONTEXT
     xcp::Scope scope(context_);
 #endif
 
@@ -286,7 +282,7 @@ void SignalGenerator::Task() {
             uint64_t time_ns = clockGetMonotonicNs();
             uint64_t time_us = time_ns / 1000; // Measured below
             if (!queue_.Push(SampleT{value_, time_ns, index_,
-#ifdef OPTION_DAQ_CONTEXT_LIST
+#if defined(OPTION_CONTEXT) && defined(OPTION_SPAN)
                                      xcp::CaptureSpanLink()
 #endif
                 })) {

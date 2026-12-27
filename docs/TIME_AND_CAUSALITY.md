@@ -61,7 +61,7 @@ XCP is an ASAM standard for measurement and calibration. See [XCP_INTRODUCTION.m
 
 ### 2.1 Signals, events and samples
 
-- A **signal** (measurement) is a global variable of the program with a fixed memory location. XCPlite added concepts for variables on stack or on heap without extending the XCP protocol. A description file (A2L) tells the tool its name, type (scalar, array, struct, class, ...), address, unit and physical conversion.
+- A **signal** (measurement) is a global variable of the program with a fixed memory location. XCPlite added concepts for variables on stack or on heap without extending the XCP protocol. A catalog file (A2L) tells the tool its name, type (scalar, array, struct, class, ...), address, unit and physical conversion.
 - An **event** is a point in the code where signals can be sampled. In XCPlite it is a line of instrumentation, for example `DaqTriggerEvent(task_10ms)` or `DaqEventVar(...)`.
 - At runtime, the tool chooses which signals it wants at which event. This selection is called a DAQ list. Nothing is transferred which the tool did not ask for.
 - Each time the code runs through the event, the target takes **one timestamp**, makes a copy of the selected signals and sends both to the tool. This is one **sample**.
@@ -156,7 +156,7 @@ This is the core of OTel: causality is carried along with the work itself, as id
 
 ### 3.4 What OpenTelemetry does not define
 
-OTel timestamps are wall clock time: nanoseconds since 1970, taken from the clock of the local machine. The specification pages which were read for this document say nothing about clock synchronization, about clock quality, or about a way to tell the backend which clock a timestamp comes from. There is no requirement that the machines have synchronized clocks. See [5.6](#56-what-opentelemetry-says-about-time) for the details.
+OTel timestamps are wall clock time: nanoseconds since 1970, taken from the clock of the local machine. The specification pages say nothing about clock synchronization, about clock quality, or about a way to tell the backend which clock a timestamp comes from. There is no requirement that the machines have synchronized clocks. See [5.6](#56-what-opentelemetry-says-about-time) for the details.
 
 ---
 
@@ -221,7 +221,7 @@ A timestamp is a reading of a clock, and clocks differ a lot in what they can de
 
 **Measurement instruments.** Instruments which capture the physical world (bus interfaces, analog measurement modules) create the timestamp in hardware, at the moment of the physical event. These timestamps are very precise and the instruments can be synchronized with each other.
 
-**Microcontrollers.** The software has direct access to hardware timers. An interrupt or a capture unit can latch a counter at an external edge. Reading a timer is a register access with a known, constant duration. Tasks run with fixed priorities, often without preemption inside a task. A timestamp taken in the code is close to the event, and the distance is known. Even the VX hardware takes timestamp in its software instrumentation.
+**Microcontrollers.** The software has direct access to hardware timers. An interrupt or a capture unit can latch a counter at an external edge. Reading a timer is a register access with a known, constant duration. Tasks run with fixed priorities, often without preemption inside a task. A timestamp taken in the code is close to the event, and the distance is known. Even the VX hardware takes timestamps in its software instrumentation.
 
 **POSIX like systems.** Reading the clock is much less certain, there is significant jitter:
 
@@ -268,7 +268,7 @@ XCPlite therefore triggers events without waiting: the transmit queue is lock-fr
 
 This is a real conflict, and it is one of principle. A requirement of the kind "the samples of this event are in time order" cannot be fulfilled across threads without a common point at which the threads are put in order. Any such point couples the threads. Inside one thread there is no conflict, the order is given.
 
-The pages of the OTel specification read for this document require that the API is safe to use from several threads at the same time. They do not require that it never blocks.
+The OTel specification require that the API is safe to use from several threads at the same time. They do not require that it never blocks.
 
 ### 5.6 What OpenTelemetry says about time
 
@@ -284,15 +284,6 @@ From the specification pages listed in [7](#7-sources-and-limits-of-this-documen
 - **Logs have two timestamps.** A log record has the time when the event occurred, by the clock of its origin, and the time when it was observed by the collecting system, by the clock of that system. The first one is optional. This is the only place found where OTel distinguishes clocks.
 - **Metrics have time windows.** A data point of a sum or a histogram covers a window with a start and an end time. Each series has exactly one writer.
 
-Whether backends correct timestamps with the help of the parent and child relations was not verified for this document.
-
-### 5.7 What this means for a mixed system
-
-A modern vehicle or machine contains both worlds: control loops on microcontrollers and service-like software on microprocessors. Some consequences:
-
-- A timestamp from a POSIX thread and one from a microcontroller are not of the same quality, even if both are printed with nanoseconds.
-- Declaring the time domain, as XCP does, is what makes a comparison across devices honest: the tool knows whether two timestamps can be compared directly, have to be correlated, or cannot be compared at all.
-- Where the order of two events on different threads or devices matters and they are close together, a timestamp cannot decide it. Either the events are far enough apart, or the relation has to be known from the design, or it has to be recorded as causality, as OTel does.
 
 ---
 
@@ -379,41 +370,8 @@ The mechanics (thread-local current context, capture and attach for a new thread
 
 ### 6.4 Several threads on one event
 
-Triggering an event consists of two steps: take the timestamp, then reserve a place in the transmit queue. The place in the queue decides the order in the stream to the tool. Between the two steps, a thread can be overtaken:
-
-```
-Thread A:  read clock: 100 ................................ enter queue    stream: second, timestamp 100
-Thread B:             read clock: 200 ... enter queue                      stream: first,  timestamp 200
-```
-
-The tool receives 200, then 100: a **declining timestamp**. Both timestamps are correct. Only the order in the stream differs from the order in time. The size of the step back is the time by which thread A was delayed, some ten nanoseconds without preemption, any time with it.
-
-This can happen wherever several threads trigger the **same event** at the same time. Without contexts, this is the normal case for code which is executed for several instances in several threads, and it comes on top of the mixed values ([6.1](#61-the-motivation-a-time-series-per-identity)). With contexts, each instance has its own events, and the problem is reduced to one context executed by several threads at once. For a span event that means several threads working in the same context at once.
-
-### 6.5 What was tried
-
-**A spin lock** around both steps, per context. It gives the exact order. It was removed, because it makes a thread wait for another one: if the holder is preempted, the others spin for that time, and with fixed priorities on one core a thread of higher priority can spin on a lock whose holder never runs.
-
-**Correcting the timestamp** without a lock: the context keeps its newest timestamp, and a thread which took an older one uses the newest instead. This does not close the gap, because the correction is again a step *before* the queue, and a thread can still be overtaken after it. A stress test showed that it can even make things worse. The test is a model of the path, not the real XCP path: several threads in a tight loop take a timestamp, optionally correct it, and take a place from an atomic counter which stands for the queue. Declining timestamps in the order of the places, of 2 million events per run:
-
-| Machine, threads | No correction | With correction |
-|---|---|---|
-| Raspberry Pi, 4 threads | 0.16 to 0.23 % | 2.3 to 2.8 % |
-| Mac, 4 threads | 0.0004 to 0.27 % | 0.07 to 0.33 % |
-| Mac, 2 threads | 0.001 to 0.003 % | 0.0001 to 0.0003 % |
-| Raspberry Pi, 2 threads | 0.19 to 1.2 % | 0.12 to 0.89 % |
-
-With two threads the correction helps. With more it creates new declines: a thread which is raised to the newest timestamp ends up above a third thread which holds an older timestamp and enters the queue after it. The shared variable also lengthens the time in which a thread can be overtaken. The threads in this test trigger far more densely than real spans do, and the numbers on the Mac vary a lot between runs. The correction was removed again.
-
-### 6.6 What would be exact
-
-- **A lock** around timestamp and queue. Exact, couples the threads.
-- **The timestamp inside the queue.** The lock-free queue reserves a place with a compare-and-swap loop: load the head, try to advance it, repeat on failure. If the clock is read after loading the head and before the compare-and-swap, and again on every repetition, the timestamps are in the order of the places. The thread with the later place has loaded the head after the earlier thread succeeded, so it has read the clock later. This is exact and lock-free and needs no additional state. It is not implemented. It changes all queue implementations, puts a clock read into the most contended piece of code, and each DAQ list of an event would get its own timestamp. The cost is not measured.
-- **Sorting in the tool.** The timestamps are correct, so a tool can sort the samples of an event within a short window. This costs the target nothing. `xcpclient` does not sort, but it accepts a declining timestamp: it places the sample before the newest one instead of taking it for a wrap around of the 32 bit timestamp.
-- **Not sharing the event.** If each thread has its own event, or each context is executed by one thread at a time, the problem does not exist. This is the natural XCP solution.
-
-### 6.7 The decision and the rule
-
+Triggering an event consists of two steps: take the timestamp, then reserve a place in the transmit queue. The place in the queue decides the order in the stream to the tool. Between the two steps, a thread can be overtaken.
+This can happen wherever several threads trigger the **same event** at the same time. Without contexts, this is the normal case for code which is executed for several instances in several threads, and it comes on top of the mixed values ([6.1 (#61-the-motivation-a-time-series-per-identity)). With contexts, each instance has its own events, and the problem is reduced to one context executed by several threads at once. For a span event that means several threads working in the same context at once.
 XCPlite does not put the threads of a context in order. A span takes the clock and `TriggerSpanEvent` triggers the event with this timestamp, no thread ever waits for another one, and the context has no shared mutable state for this.
 
 The rule which follows:

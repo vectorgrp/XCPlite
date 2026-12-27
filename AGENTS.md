@@ -168,13 +168,18 @@ xcpclient is the supporting library and tool for XCPlite, not a generic XCP clie
 - `.clang-tidy` defines the lint ruleset; run via `./build.sh lib tidy`.
 - C11 / C++17 required (C++20 on Windows). Language features load-bearing for A2L type detection: `_Generic` (C11) and compiler-specific type introspection.
 
-## How to work here
+## Documentation
+
+- Docs and comments say what is true now. No history, no change notes, no plans, no step, phase or decision numbers
 - Don't create hard line breaks in md files.
+
+## How to work here
+
 - Never commit. Stop at small steps which build and pass the tests, and draft a commit message for each.
-- Ask open design decisions with a recommendation before implementing.
-- xcpclient is a test client for xcplib and an A2L generator for application using xcplib. It does not promise to work with other XCP implementations and is no replacement for a measurement and calibration tool.
-- Check for a running example on port 5555 before and ask before stopping processes you did not start.
 - State what you verified and what you did not. 
+- Ask open design decisions with a recommendation before implementing.
+- Past decisions are evidence, not rules. - xcpclient is a test client for xcplib and an A2L generator for application using xcplib. It does not promise to work with other XCP implementations and is no replacement for a measurement and calibration tool.
+- Check for a running example on port 5555 before and ask before stopping processes you did not start.
 
 ## Known platform limitations
 

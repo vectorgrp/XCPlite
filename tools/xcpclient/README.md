@@ -184,7 +184,7 @@ xcpclient --udp --mea '.*' --time 5 --mdf measurement.mf4
 
 The payload of the DAQ packets is stored as received, without decoding, the MDF metadata describes its binary layout. Each DAQ list is a channel group with the event name as acquisition name and the ECU name as source. A record is the DAQ list number (2 byte record id), the timestamp (64 bit, ticks since the measurement start, the master channel `time` in s) and the payload of the DAQ packet. The signals are raw values with their conversion: factor and offset as linear conversion, enums as value to text conversion, and the unit.
 
-The start time of the file (HD block) is the time of the PC. The time 0 of the records is the DAQ clock of the target at the measurement start, which has its own epoch. This value and the resolution of the DAQ clock are in the comment of the HD block, as `start_time_ns` and `timestamp_resolution_ns` in its `<common_properties>`, the same names and values as in the metadata of the MCAP file. A tool needs them to place an absolute DAQ clock value among the signals, such as `<context>.link_time` of a span link, on the time axis.
+The start time of the file (HD block) is the time of the PC. The time 0 of the records is the DAQ clock of the target at the measurement start, which has its own epoch. This value and the resolution of the DAQ clock are in the comment of the HD block, as `start_time_ns` and `timestamp_resolution_ns` in its `<common_properties>`, the same names and values as in the metadata of the MCAP file. A tool needs them to place an absolute DAQ clock value among the signals.
 
 ### The DAQ clock of the target and the MDF file
 
@@ -204,8 +204,6 @@ The timestamps of a measurement come from the DAQ clock of the target. XCPlite h
 | macOS 26, Apple silicon | 14 ns | 13 ns |
 | Linux 6.12, Raspberry Pi 5 (aarch64) | 35 ns | 33 ns |
 
-Measured with 20 million calls of `clock_gettime` in a loop. Not measured on x86.
-
 What is the same in the MDF file with both clocks:
 
 - The start time of the file (HD block) is the time of the PC at the measurement start, not a time of the target.
@@ -223,12 +221,8 @@ What differs:
 
 The file is unsorted (all channel groups in one data group), MDF tools sort it when they open it. It is finalized when the measurement stops. If xcpclient is terminated without stopping the measurement, the file stays unfinalized (`UnFinMF`), MDF tools can repair it.
 
-Tested with CANape, vSignalyzer and asammdf.  
+Tested with CANape, vSignalyzer .  
 
-```bash
-~/.venvs/asammdf/bin/pip install "asammdf[gui]==8.8.33"
-~/.venvs/asammdf/bin/asammdf
-```
 
 ## Save measurement data to MCAP
 
@@ -246,7 +240,7 @@ A VLSD object (variable length, see below) is a channel of its own, its topic is
 
 The messages are written in zstd compressed chunks of 1 MB, the index and statistics are written when the measurement stops. If xcpclient is terminated without stopping the measurement, the last chunk is lost and the file has no index, `mcap recover` from the [MCAP CLI](https://mcap.dev/guides/cli) repairs it.
 
-Tested with PlotJuggler 4.2.1 (<https://app.plotjuggler.io>) and Lichtblick.  
+Tested with PlotJuggler 4.2.1 (<https://app.plotjuggler.io>) and .  
 
 PlotJuggler: in the browser version <https://app.plotjuggler.io>, open the file with "Upload your own..." in the welcome dialog or the open button in Sources. In the MCAP Parser dialog, select the timestamp `log`, it is the DAQ timestamp. The signals are in the tree under the topic (`/Mainloop`), drag them into a plot. PlotJuggler ignores the channel metadata, the plots show raw values.
 

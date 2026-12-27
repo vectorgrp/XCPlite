@@ -8,9 +8,9 @@ The changes of the `xcpclient` tool are documented in [tools/xcpclient/CHANGELOG
 ## [V2.5.0] (planned, unreleased)
 
 Default configuration changes:
-
 - The default of `XCPTL_MAX_DTO_SIZE` is now `XCPTL_MAX_SEGMENT_SIZE-8` (was 1024) when using the variable entry size queue. A DTO may fill a complete UDP datagram. The fixed size queue keeps 248.
 - The default of `OPTION_DAQ_MEM_SIZE` is `(1024 * 16)` (was `(2048 * 6)`). The `rtos` configuration keeps its own value.
+- OPTION_DAQ_CONTEXT_LIST default off, turn on for thread_context_demo with context aware events
 
 Pull requests merged:
 - Fix build.sh install paths containing spaces (#158)

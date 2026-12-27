@@ -21,7 +21,7 @@ All instances push their output samples to one shared SampleQueue, a sample carr
 
 #include "xcplib.hpp" // for xcp::CalSeg, xcp::Context
 
-#include "main.hpp"       // for OPTION_SIMULATE_WORK, OPTION_LATENCY_HISTOGRAM
+#include "main.hpp"       // for OPTION_SIMULATE_WORK, OPTION_LATENCY_HISTOGRAM, OPTION_CONTEXT, OPTION_SPAN
 #include "mpsc_queue.hpp" // for MpscQueue
 
 #ifdef OPTION_LATENCY_HISTOGRAM
@@ -70,7 +70,7 @@ struct SampleT {
     double value;     // Signal value (in Volt)
     uint64_t time_ns; // Time of calculation, clockGetMonotonicNs() (in ns)
     uint32_t index;   // Index of the signal generator instance which calculated the sample
-#ifdef OPTION_DAQ_CONTEXT_LIST
+#ifdef OPTION_CONTEXT
     xcp::SpanLink link; // Span context of the producer span which calculated the sample, for the span link of the consumer
 #endif
 };
@@ -143,7 +143,7 @@ class SignalGenerator {
   private:
     xcp::CalSeg<SignalParametersT> signal_parameters_; // Wrapped signal parameters struct to enable XCP calibration access
 
-#ifdef OPTION_DAQ_CONTEXT_LIST
+#ifdef OPTION_CONTEXT
     xcp::Context context_; // XCP context of this instance, makes the instance known to context-aware instrumentation
 #endif
 

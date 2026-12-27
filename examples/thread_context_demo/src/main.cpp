@@ -17,13 +17,6 @@
 #include "a2l.hpp"    // for A2l generation application programming interface
 #include "xcplib.hpp" // for application programming interface
 
-// Without context support (OPTION_DAQ_CONTEXT_LIST in xcplib_cfg.h)
-// The demo runs without contexts aware events and spans, all signal generators share the same event then
-#ifndef OPTION_DAQ_CONTEXT_LIST
-#define DaqSpan(name)
-#define DaqContext(name)
-#endif
-
 #include "main.hpp"    // for kSignalGeneratorCount, OPTION_SIMULATE_WORK, OPTION_LATENCY_HISTOGRAM
 #include "sig_gen.hpp" // for signal_generator::SignalGenerator
 
@@ -155,10 +148,10 @@ int main() {
                 .ampl = 50.0,
                 .phase = 0.0,
                 .offset = 0.0,
-                .period = 2.0, // s
+                .period = 1.0 + (double)i, // s
                 .clip_min = -100.0,
                 .clip_max = +100.0,
-                .sample_time_us = 100, // us
+                .sample_time_us = 100 + i * 10, // us
                 .signal_type = static_cast<uint8_t>(i % kSignalTypeCount),
             };
             snprintf(signal_generator_names[i], sizeof(signal_generator_names[i]), "SigGen%u", i);
@@ -242,6 +235,8 @@ int main() {
                 DaqEventVar(analyse,                                                                                       //
                             A2L_MEAS_PHYS(channel_avg, "Average of all channels", "Volt", -100.0, +100.0),                 //
                             A2L_MEAS_ARRAY_PHYS(channel, "Latest value of each signal generator", "Volt", -100.0, +100.0), //
+                            A2L_MEAS(channel[0], "SigGen1 value"),                                                         //
+                            A2L_MEAS(channel[1], "SigGen2 value"),                                                         //
                             A2L_MEAS(queue_wake, "Main loop cycle was started by the sample queue level")                  //
                 );
 
