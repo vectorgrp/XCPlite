@@ -1,9 +1,9 @@
-// cpp_demo XCPlite/libxcplite C++ example
+// thread_context_demo XCPlite/libxcplite C++ example
 
 #include <atomic>     // for std::atomic
 #include <csignal>    // for signal(), SIGINT, SIGTERM
 #include <cstdint>    // for uintxx_t
-#include <cstdio>     // for perror
+#include <cstdio>     // for perror, snprintf
 #include <filesystem> // for std::filesystem::exists
 #include <iostream>   // for std::cout
 #include <memory>     // for std::unique_ptr
@@ -17,25 +17,15 @@
 #include "a2l.hpp"    // for A2l generation application programming interface
 #include "xcplib.hpp" // for application programming interface
 
-// Option: Observe startup
-// #define OPTION_OBSERVE_STARTUP // Wait for XCP client to observe initialization (needs deterministic span and context creation!)
+// Without context support (OPTION_DAQ_CONTEXT_LIST in xcplib_cfg.h)
+// The demo runs without contexts aware events and spans, all signal generators share the same event then
+#ifndef OPTION_DAQ_CONTEXT_LIST
+#define DaqSpan(name)
+#define DaqContext(name)
+#endif
 
-#include "main.hpp"    // for OPTION_SIMULATE_WORK
+#include "main.hpp"    // for kSignalGeneratorCount, OPTION_SIMULATE_WORK, OPTION_LATENCY_HISTOGRAM
 #include "sig_gen.hpp" // for signal_generator::SignalGenerator
-
-// Option: Poll latency histograms, one per signal generator
-// Each publish sends kHistogramBins * 4 bytes per histogram, the publish period `histogram_period_us` sets the data rate
-#define OPTION_LATENCY_HISTOGRAM // Create a latency histogram for the signal generator poll
-
-#ifdef OPTION_LATENCY_HISTOGRAM
-constexpr uint32_t kHistogramBins = 256;
-#ifdef OPTION_SIMULATE_WORK
-constexpr uint32_t kHistogramBinWidthNs = 10000; // 2.560 ms range
-#else
-constexpr uint32_t kHistogramBinWidthNs = 1000; // 256 us range
-#endif
-#include "histogram.hpp" // for histogram::Histogram
-#endif
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double k2Pi = (kPi * 2);
@@ -61,9 +51,10 @@ constexpr unsigned long kTimerSlackNs = 1;
 //-----------------------------------------------------------------------------------------------------
 // XCP
 
-constexpr const char *OPTION_PROJECT_NAME = "thread_context_demo";
 #include "build_number.h"
 #define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
+
+constexpr const char *OPTION_PROJECT_NAME = "thread_context_demo";
 constexpr bool OPTION_USE_TCP = false;
 constexpr uint8_t OPTION_SERVER_ADDR[] = {0, 0, 0, 0};
 constexpr uint16_t OPTION_SERVER_PORT = 5555;
@@ -75,7 +66,7 @@ constexpr uint8_t OPTION_A2L_MODE = (A2L_MODE_WRITE_ONCE | A2L_MODE_FINALIZE_ON_
 // Notes on performance:
 // With the default parameters the demo needs only a few % CPU time
 // But it needs an much larger queue - depending on sampling rates, it may produce more that 1 million events per second
-// The MTU of the default configuration is #define OPTION_MTU 1500, using jumbo frame will result in a significant performace boost
+// The MTU of the default configuration is #define OPTION_MTU 1500, using jumbo frame will result in a significant performace boost !
 
 void init_xcp() {
 
@@ -109,39 +100,15 @@ void shutdown_xcp() {
     XcpEthServerShutdown(); // Stop the XCP server
 }
 
-#ifdef OPTION_OBSERVE_STARTUP
-
-// Wait until an XCP client has started the measurement, so the trace contains the startup
-// This is possible only when the A2L file of a previous run exists (A2L_MODE_WRITE_ONCE,XCP_MODE_PERSISTENCE): The events of the contexts are then
-// preloaded from the binary persistence file and the client can set up the measurement before the instrumented code has been executed
-// In the first run, the A2L file is generated while the application runs, a connect would finalize it before anything is registered
-// Returns immediately in the first run, when XCP is not activated or on SIGINT/SIGTERM
-void wait_xcp() {
-
-    if (!XcpIsActivated())
-        return;
-
-    if (!std::filesystem::exists(A2lGetFilename())) {
-        std::cout << "First run, " << A2lGetFilename() << " is generated now, restart to measure the startup" << std::endl;
-        return;
-    }
-
-    std::cout << "Waiting for the XCP client to start the measurement (Ctrl-C to abort) ..." << std::endl;
-    while (running && !XcpIsDaqRunning()) {
-        sleep_us(10000); // 10ms
-    }
-}
-
-#endif
-
 //-----------------------------------------------------------------------------------------------------
 
 // Main loop parameters
 struct MainloopParametersT {
-    uint32_t idle_sleep_us; // Sleep time of the main loop, when there are no samples (in us)
+    uint32_t idle_sleep_us;    // Maximum sleep time of the main loop, when there are no samples (in us)
+    uint32_t queue_wake_level; // The main loop wakes up early when the sample queue holds this number of samples, 0 = off
 #ifdef OPTION_LATENCY_HISTOGRAM
-    uint32_t histogram_period_us; // Publish period of the poll latency histograms, 0 = every cycle of the main loop (in us)
-    uint8_t histogram_accumulate; // 1 = the histograms accumulate all samples, 0 = they are reset after each publish
+    uint32_t histogram_period_us; // Publish period of the poll latency histogram, 0 = every cycle of the main loop (in us)
+    uint8_t histogram_reset;      // The histogram is reset once when this value is changed
 #endif
 };
 
@@ -159,162 +126,103 @@ int main() {
 #endif
 
     init_xcp();
-#ifdef OPTION_OBSERVE_STARTUP
-    wait_xcp();
-#endif
-
-    // Enter the 'Main' context, it is the current context of the main thread until the end of main()
-    // Contexts with a literal name are entered with DaqContext, the signal generator instances use an xcp::Context member,
-    // because their name is only known at runtime
-    DaqContext(Main);
 
     {
-        // The signal generator instances are created in the span initialize and destroyed at the end of this block
-        std::unique_ptr<signal_generator::SignalGenerator> signal_generator_1;
-        std::unique_ptr<signal_generator::SignalGenerator> signal_generator_2;
-#ifdef OPTION_LATENCY_HISTOGRAM
-        std::unique_ptr<histogram::Histogram> latency_histogram_1;
-        std::unique_ptr<histogram::Histogram> latency_histogram_2;
-#endif
 
-        // Initialize
-        {
-            DaqSpan(initialize);
-            SimulateWork(10000); // 10ms
+        // Enter the 'Main' context, it is the current context in the polling thread until the end
+        DaqContext(Main);
 
-            // Simplified signal generator C++ class taken from cpp_demo
-            // Create 2 instances
-            // The parameters are the reference page of the calibration segment, they must outlive the instances (static)
+        // The sample queue shared by all signal generators and the signal generator instances are created in the span initialize
+        // and destroyed at the end of this block, the instances before the queue
+        std::unique_ptr<signal_generator::SampleQueue> sample_queue;
+        std::unique_ptr<signal_generator::SignalGenerator> signal_generators[kSignalGeneratorCount];
 
-            static const signal_generator::SignalParametersT kSignalParameters1 = {
+        // Sample queue, all signal generators push their samples to it, the main loop polls it
+        // It measures the poll latency (time from the calculation of a sample until the main loop polls it) and owns the
+        // poll latency histogram 'PollLatency' with its own event
+        sample_queue = std::make_unique<signal_generator::SampleQueue>(kSampleQueueSize);
+
+        // Create kSignalGeneratorCount instances SigGen0, SigGen1, ... with the index 0, 1, ...
+        // All instances have the same default parameters, except for the waveform, which is selected by the index:
+        // 0 = sine, 1 = square, 2 = triangle, 3 = sawtooth, 4 = uniform noise, 5 = gaussian noise, 6 = sine, ...
+        // The parameters are the reference page of the calibration segment, the names are used by the calibration segment and the
+        // context of the instance, both must outlive the instances (static)
+        constexpr uint8_t kSignalTypeCount = signal_generator::SignalTypeT::GAUSSIAN_NOISE + 1;
+        static signal_generator::SignalParametersT signal_parameters[kSignalGeneratorCount];
+        static char signal_generator_names[kSignalGeneratorCount][16];
+        for (uint32_t i = 0; i < kSignalGeneratorCount; i++) {
+            signal_parameters[i] = {
                 .ampl = 50.0,
                 .phase = 0.0,
-                .offset = +0.0,
-                .period = 2,                                        // s
-                .clip_min = -100.0,                                 // Volt
-                .clip_max = +100.0,                                 // Volt
-                .sample_time_us = 100,                              // SigGen1 queue size = 16
-                .signal_type = signal_generator::SignalTypeT::SINE, // Type of the signal
-            };
-
-            static const signal_generator::SignalParametersT kSignalParameters2 = {
-                .ampl = 20.0,
-                .phase = 0.0,
                 .offset = 0.0,
-                .period = 1.0,                                                // s
-                .clip_min = -80.0,                                            // Volt
-                .clip_max = +80.0,                                            // Volt
-                .sample_time_us = 500,                                        // SigFen2 queue size = 1
-                .signal_type = signal_generator::SignalTypeT::GAUSSIAN_NOISE, // Type of the signal
+                .period = 2.0, // s
+                .clip_min = -100.0,
+                .clip_max = +100.0,
+                .sample_time_us = 100, // us
+                .signal_type = static_cast<uint8_t>(i % kSignalTypeCount),
             };
+            snprintf(signal_generator_names[i], sizeof(signal_generator_names[i]), "SigGen%u", i);
 
-            // SigGen1 queues up to 16 samples, SigGen2 has a single entry queue which always holds the latest sample
             // The instances are created stopped, they are started before the main loop
-            signal_generator_1 = std::make_unique<signal_generator::SignalGenerator>("SigGen1", &kSignalParameters1, 16);
-            signal_generator_2 = std::make_unique<signal_generator::SignalGenerator>("SigGen2", &kSignalParameters2, 1);
-
-// Histograms of the poll latency (time from the calculation of a sample until the main loop polls it), each with its own event
-#ifdef OPTION_LATENCY_HISTOGRAM
-            latency_histogram_1 = std::make_unique<histogram::Histogram>("PollLatency1", kHistogramBins, kHistogramBinWidthNs);
-            latency_histogram_2 = std::make_unique<histogram::Histogram>("PollLatency2", kHistogramBins, kHistogramBinWidthNs);
-#endif
-
-            SimulateWork(10000); // 10ms
-        } // end of span 'initialize'
+            signal_generators[i] = std::make_unique<signal_generator::SignalGenerator>(i, signal_generator_names[i], &signal_parameters[i], *sample_queue);
+        }
 
         // Main loop calibration parameters
         // The reference page must outlive the calibration segment (static)
         static const MainloopParametersT kMainloopParameters = {
-            .idle_sleep_us = 1000, // Queue polling every 1 ms, SigGen1 cycletime/queuesize = 100us/16, SigGen2 = 500us/1
+            .idle_sleep_us = 1000,                         // Queue polling every 1 ms at the latest
+            .queue_wake_level = kSignalGeneratorCount * 2, // or when the queue is half full
 #ifdef OPTION_LATENCY_HISTOGRAM
             .histogram_period_us = 10000, // measure the latency histogram every 10 ms
-            .histogram_accumulate = 1,
+            .histogram_reset = 0,
 #endif
         };
         A2lCreateTypedef(MainloopParametersT, "Typedef for MainloopParametersT", //
 #ifdef OPTION_LATENCY_HISTOGRAM
-                         A2L_PARAMETER_COMPONENT(histogram_period_us, "Publish period of the poll latency histograms, 0 = every cycle", "us", 0, 10000000), //
-                         A2L_PARAMETER_COMPONENT(histogram_accumulate, "1 = histograms accumulate, 0 = reset after each publish", "", 0, 1),
+                         A2L_PARAMETER_COMPONENT(histogram_period_us, "Publish period of the poll latency histogram, 0 = every cycle", "us", 0, 10000000), //
+                         A2L_PARAMETER_COMPONENT(histogram_reset, "Change the value to reset the histogram once", "", 0, 255),
 #endif
-                         A2L_PARAMETER_COMPONENT(idle_sleep_us, "Main loop sleep time when there are no samples", "us", 0, 100000) //
+                         A2L_PARAMETER_COMPONENT(queue_wake_level, "Sample queue level which wakes up the main loop, 0 = off", "", 0, kSampleQueueSize), //
+                         A2L_PARAMETER_COMPONENT(idle_sleep_us, "Maximum main loop sleep time when there are no samples", "us", 0, 100000)               //
         );
         xcp::CalSeg<MainloopParametersT> mainloop_parameters("Mainloop", &kMainloopParameters);
         mainloop_parameters.CreateA2lTypedefInstance("MainloopParametersT", "Main loop parameters");
 
         // Main loop
-        double channel1 = 0, channel2 = 0, channel_mul, channel_sum, channel_avg = 0; // Latest values of signal generator 1+2
+        double channel[kSignalGeneratorCount] = {}; // Latest value of each signal generator, the array index is the index of the instance
+        double channel_sum = 0, channel_avg = 0;
+        bool queue_wake = false; // This cycle was started by the sample queue level, not by the end of the idle sleep time
 
-        // Instrumentation
-        uint32_t next_seq1 = 0, next_seq2 = 0;  // Expected sequence number of the next sample
-        uint64_t histogram_publish_time_ns = 0; // Time of the last publish of the histograms
+#ifdef OPTION_LATENCY_HISTOGRAM
+        uint64_t histogram_publish_time_ns = 0; // Time of the last publish of the histogram
+        uint8_t histogram_reset = 0;            // Last value of the parameter histogram_reset, a change resets the histogram
+#endif
 
-        // Start the signal generators one after the other (the slower signal_generator_2 first)
-        // Start() returns after the first cycle of the task, the events of SigGen2 are then created before those of SigGen1,
+        // Start the signal generators one after the other
+        // Start() returns after the first cycle of the task, the events of an instance are then created before those of the next one,
         // so the event ids and the A2L file do not depend on the thread start-up timing
         std::cout << "Starting main loop..." << std::endl;
-        signal_generator_2->Start();
-        signal_generator_1->Start();
+        for (auto &signal_generator : signal_generators) {
+            signal_generator->Start();
+        }
         while (running) {
 
-            // Enter the 'Mainloop' context, it is the current context until the end of this cycle
-            // The context is created in the first cycle, from then on entering it is a load and the attach of the scope
-            DaqContext(Mainloop);
-
-            // Poll loop: poll signal generator 1+2 until both queues are empty, the main loop does not sleep while samples are pending
-            // Each channel in its own span, the spans poll in SignalGenerator::Poll are nested in get_channel1 or get_channel2
-            // A sample triggers the event sample1 or sample2 with its value, its latency (time from calculation to poll) and the number of samples dropped before it
+            // Poll loop: poll the sample queue until it is empty, the main loop does not sleep while samples are pending
+            // The spans poll in SampleQueue::Poll are nested in poll_loop
+            // A sample carries the index of its signal generator, the latest value of each one is stored in the array channel
+            // Poll() triggers the event poll with the index, the value and the latency of each sample and feeds the latency histogram
             {
                 DaqSpan(poll_loop);
 
-                bool pending = true;
-                while (pending && running) { // running: a consumer slower than the producers would never leave this loop
-                    pending = false;
-                    {
-                        DaqSpan(get_channel1);
-                        SimulateWork(100);
-                        if (auto sample = signal_generator_1->Poll()) {
-                            double value1 = channel1 = sample->value;
-                            pending = true;
-
-                            // Instrumentation
-                            uint64_t latency1_ns = clockGetMonotonicNs() - sample->time_ns;
-#ifdef OPTION_LATENCY_HISTOGRAM
-                            latency_histogram_1->AddSample(latency1_ns);
-#endif
-                            uint32_t latency1 = static_cast<uint32_t>(latency1_ns / 1000);
-                            uint32_t dropped1 = sample->seq - next_seq1;
-                            next_seq1 = sample->seq + 1;
-                            DaqEventCtxVar(sample1, // context='Mainloop', span='get_channel1'                                                                           //
-                                           A2L_MEAS_PHYS(value1, "Sample value of signal generator 1", "Volt", -100.0, +100.0), //
-                                           A2L_MEAS_PHYS(latency1, "Sample latency of signal generator 1", "us", 0, 100000),    //
-                                           A2L_MEAS(dropped1, "Samples of signal generator 1 dropped before this sample")       //
-                            );
-                            SimulateWork(100);
-                        }
-                    } // end of span 'get_channel1'
-                    {
-                        DaqSpan(get_channel2);
-                        SimulateWork(100);
-                        if (auto sample = signal_generator_2->Poll()) {
-                            double value2 = channel2 = sample->value;
-                            pending = true;
-
-                            // Instrumentation
-                            uint64_t latency2_ns = clockGetMonotonicNs() - sample->time_ns;
-#ifdef OPTION_LATENCY_HISTOGRAM
-                            latency_histogram_2->AddSample(latency2_ns);
-#endif
-                            uint32_t latency2 = static_cast<uint32_t>(latency2_ns / 1000);
-                            uint32_t dropped2 = sample->seq - next_seq2;
-                            next_seq2 = sample->seq + 1;
-                            DaqEventCtxVar(sample2, // context='Mainloop', span='get_channel2'                                                                           //
-                                           A2L_MEAS_PHYS(value2, "Sample value of signal generator 2", "Volt", -100.0, +100.0), //
-                                           A2L_MEAS_PHYS(latency2, "Sample latency of signal generator 2", "us", 0, 100000),    //
-                                           A2L_MEAS(dropped2, "Samples of signal generator 2 dropped before this sample")       //
-                            );
-                            SimulateWork(100);
-                        }
-                    } // end of span 'get_channel2'
+                while (running) { // running: a consumer slower than the producers would never leave this loop
+                    auto sample = sample_queue->Poll();
+                    if (!sample) {
+                        break; // Queue is empty
+                    }
+                    if (sample->index < kSignalGeneratorCount) {
+                        channel[sample->index] = sample->value;
+                    }
+                    SimulateWork(100);
                 }
             } // end of span 'poll_loop'
 
@@ -322,52 +230,57 @@ int main() {
             {
                 DaqSpan(analyze);
 
-                // Calculate sum and average;
-                channel_sum = channel1 + channel2;
-                channel_avg = channel_sum / 2.0;
-                channel_mul = channel1 * channel2;
+                // Calculate sum and average
+                channel_sum = 0;
+                for (double value : channel) {
+                    channel_sum += value;
+                }
+                channel_avg = channel_sum / kSignalGeneratorCount;
                 SimulateWork(1000); // 1ms
 
-                // Trigger the XCP measurement event mainloop for local variables 'channel1' and 'channel2' in context 'Mainloop' with event 'mainloop'
-                // There is no active span
-                // DaqEventVar will also work, but the value will not be displayed in the Mainloop context track
-                DaqEventCtxVar(
-                    mainloop,                                                                // context='Mainloop', no span
-                    A2L_MEAS_PHYS(channel_mul, "channel1*channel2", "", -40000.0, +40000.0), //                                                                                 //
-                    A2L_MEAS_PHYS(channel_sum, "channel1+channel2", "Volt", -200.0, +200.0), //                                                                                 //
-                    A2L_MEAS_PHYS(channel_avg, "Average of channel1 and channel2", "Volt", -100.0,
-                                  +100.0), //                                                                                 //
-                    A2L_MEAS_PHYS(channel1, "Latest value of signal generator 1", "Volt", -100.0, +100.0), //
-                    A2L_MEAS_PHYS(channel2, "Latest value of signal generator 2", "Volt", -100.0, +100.0)  //
+                // Trigger the XCP measurement event mainloop for the local variables in context 'Mainloop'
+                DaqEventVar(analyse,                                                                                       //
+                            A2L_MEAS_PHYS(channel_avg, "Average of all channels", "Volt", -100.0, +100.0),                 //
+                            A2L_MEAS_ARRAY_PHYS(channel, "Latest value of each signal generator", "Volt", -100.0, +100.0), //
+                            A2L_MEAS(queue_wake, "Main loop cycle was started by the sample queue level")                  //
                 );
 
             } // end of span 'analyze'
 
-// Publish the poll latency histograms with the period histogram_period_us, a large amount of data with a low event rate
-// The histograms are written and published by this thread only, each published histogram is consistent
+// Publish the poll latency histogram with the period histogram_period_us, a large amount of data with a low event rate
+// The histogram is written (in SampleQueue::Poll) and published by this thread only, each published histogram is consistent
 #ifdef OPTION_LATENCY_HISTOGRAM
             {
                 auto p = mainloop_parameters.lock();
+
+                // Reset the histogram once when the parameter histogram_reset has been changed
+                if (p->histogram_reset != histogram_reset) {
+                    histogram_reset = p->histogram_reset;
+                    sample_queue->ResetLatencyHistogram();
+                }
+
                 uint64_t now_ns = clockGetMonotonicNs();
                 if (now_ns - histogram_publish_time_ns >= static_cast<uint64_t>(p->histogram_period_us) * 1000) {
-                    DaqSpan(publish_histograms);
+                    DaqSpan(publish_histogram);
                     histogram_publish_time_ns = now_ns;
-                    latency_histogram_1->Publish();
-                    latency_histogram_2->Publish();
-                    if (!p->histogram_accumulate) {
-                        latency_histogram_1->Reset();
-                        latency_histogram_2->Reset();
-                    }
+                    sample_queue->PublishLatencyHistogram();
                 }
             }
 #endif
 
-            // Both queues were empty, sleep
-            sleep_us(mainloop_parameters.lock()->idle_sleep_us);
+            // The queue was empty, sleep until it holds queue_wake_level samples, at most idle_sleep_us
+            // The calibration segment is not locked while sleeping
+            uint32_t idle_sleep_us, queue_wake_level;
+            {
+                auto p = mainloop_parameters.lock();
+                idle_sleep_us = p->idle_sleep_us;
+                queue_wake_level = p->queue_wake_level;
+            }
+            queue_wake = sample_queue->Wait(idle_sleep_us, queue_wake_level);
 
         } // while (running)
 
-    } // Detroy signal generator instances before shutting down the XCP server and A2L generator
+    } // Destroy the signal generator instances and the sample queue before shutting down the XCP server and A2L generator
 
     shutdown_xcp();
     return 0;

@@ -6,18 +6,27 @@
 /*
 An instance of class SignalGenerator creates various waveforms, such as sine, square, triangle, sawtooth, or noise
 Depending on calibration parameters ampl, phase, offset, period and the clip limits in struct SignalParametersT
+All instances push their output samples to one shared SampleQueue, a sample carries the index of its instance
 */
 
-#include <atomic>   // for std::atomic
-#include <cstdint>  // for uintxx_t
-#include <optional> // for std::optional
-#include <random>   // for std::mt19937
-#include <thread>   // for thread
+#include <atomic>             // for std::atomic
+#include <condition_variable> // for std::condition_variable
+#include <cstddef>            // for size_t
+#include <cstdint>            // for uintxx_t
+#include <memory>             // for std::unique_ptr
+#include <mutex>              // for std::mutex
+#include <optional>           // for std::optional
+#include <random>             // for std::mt19937
+#include <thread>             // for thread
 
 #include "xcplib.hpp" // for xcp::CalSeg, xcp::Context
 
-#include "main.hpp"       // for OPTION_SIMULATE_WORK
-#include "spsc_queue.hpp" // for SpscQueue
+#include "main.hpp"       // for OPTION_SIMULATE_WORK, OPTION_LATENCY_HISTOGRAM
+#include "mpsc_queue.hpp" // for MpscQueue
+
+#ifdef OPTION_LATENCY_HISTOGRAM
+#include "histogram.hpp" // for histogram::Histogram
+#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -58,10 +67,75 @@ struct SignalParametersT {
 
 // Output sample
 struct SampleT {
-    double value;       // Signal value (in Volt)
-    uint64_t time_ns;   // Time of calculation, clockGetMonotonicNs() (in ns)
-    uint32_t seq;       // Sample sequence number, starts with 0, samples dropped before this one: seq - previous seq - 1
+    double value;     // Signal value (in Volt)
+    uint64_t time_ns; // Time of calculation, clockGetMonotonicNs() (in ns)
+    uint32_t index;   // Index of the signal generator instance which calculated the sample
+#ifdef OPTION_DAQ_CONTEXT_LIST
     xcp::SpanLink link; // Span context of the producer span which calculated the sample, for the span link of the consumer
+#endif
+};
+
+// Sample queue shared by all signal generator instances
+// Multiple producers (the task threads of the instances), a single consumer (the thread which calls Poll())
+// A sample is dropped when the queue is full
+// The consumer may sleep in Wait() until the queue level reaches a limit, a producer wakes it up without blocking
+class SampleQueue {
+
+  private:
+    MpscQueue<SampleT> queue_; // Output samples of all instances, written by the task threads, read by Poll()
+
+    // Wake up of the consumer in Wait()
+    std::mutex wake_mutex_;               // For wake_cv_, taken by the consumer only
+    std::condition_variable wake_cv_;     // Notified by a producer when the queue level has reached wake_level_
+    std::atomic<uint32_t> wake_level_{0}; // Queue level which wakes up the consumer, 0 = off, written by the consumer
+    std::atomic<bool> waiting_{false};    // Set by the consumer while it waits, cleared by the producer which notifies
+
+#ifdef OPTION_LATENCY_HISTOGRAM
+    histogram::Histogram latency_histogram_; // Histogram of the poll latency of all samples, event 'PollLatency'
+#endif
+
+  public:
+    explicit SampleQueue(size_t queue_size);
+
+    // Add a sample, called by the signal generator task threads
+    // Returns false when the queue is full, the sample is dropped
+    // Wakes up the consumer in Wait() when the queue level has reached its wake level
+    // Never blocks: the notify does not take the mutex, the waiting flag limits it to one notify per Wait()
+    bool Push(const SampleT &sample) {
+        bool ok = queue_.Push(sample);
+        uint32_t wake_level = wake_level_.load(std::memory_order_relaxed);
+        if (wake_level != 0 && queue_.Count() >= wake_level && waiting_.load(std::memory_order_relaxed) && waiting_.exchange(false)) {
+            wake_cv_.notify_one();
+        }
+        return ok;
+    }
+
+    // Number of unread samples, a snapshot
+    uint32_t Count() const { return queue_.Count(); }
+
+    // Get the next sample from the queue, empty if there is no new one
+    // Measures the poll latency of the sample (time from its calculation until now) and adds it to the latency histogram
+    // May be called from any thread, but only from one thread at a time (single consumer)
+    std::optional<SampleT> Poll();
+
+    // Sleep until the queue level has reached wake_level or timeout_us has elapsed, to be called from the thread which polls
+    // wake_level 0: sleep for timeout_us
+    // Returns true when the queue level has reached wake_level
+    // A notify between the level check and the begin of the sleep is lost (the producers do not take the mutex), the sleep then
+    // ends with the timeout
+    bool Wait(uint32_t timeout_us, uint32_t wake_level);
+
+    // Discard all unread samples, to be called from the thread which polls
+    void Clear() { queue_.Clear(); }
+
+#ifdef OPTION_LATENCY_HISTOGRAM
+    // Publish the poll latency histogram (trigger its event), optionally reset it afterwards
+    // To be called from the thread which polls, each published histogram is then consistent
+    void PublishLatencyHistogram();
+
+    // Clear the poll latency histogram, to be called from the thread which polls
+    void ResetLatencyHistogram() { latency_histogram_.Reset(); }
+#endif
 };
 
 class SignalGenerator {
@@ -69,8 +143,11 @@ class SignalGenerator {
   private:
     xcp::CalSeg<SignalParametersT> signal_parameters_; // Wrapped signal parameters struct to enable XCP calibration access
 
+#ifdef OPTION_DAQ_CONTEXT_LIST
     xcp::Context context_; // XCP context of this instance, makes the instance known to context-aware instrumentation
+#endif
 
+    const uint32_t index_;             // Instance index, carried by the samples of this instance
     const char *instance_name_;        // Instance name
     std::thread *thread_;              // Thread for the signal generator task
     std::atomic<bool> running_{true};  // Exit flag for the worker thread, cleared in the destructor
@@ -82,24 +159,23 @@ class SignalGenerator {
     double normalized_time_{0}; // Current normalized time in [0.0..1.0[
     std::mt19937 rng_;          // Noise generator, seeded from the instance name: the same sequence in every run, used in the task thread only
 
-    SpscQueue<SampleT> queue_; // Output samples, written by the task thread, read by Poll()
-    uint32_t seq_{0};          // Sequence number of the next sample, written in the task thread only (reset by Start() while stopped)
-    uint32_t overflows_{0};    // Number of dropped samples, written in the task thread only (reset by Start() while stopped)
+    SampleQueue &queue_;    // Output samples, shared with the other instances
+    uint32_t overflows_{0}; // Number of dropped samples, written in the task thread only (reset by Start() while stopped)
 
     void Task();
     double Clip(double input); // Clip input to the limits clip_min and clip_max of the calibration parameters
 
   public:
     // The signal generator is created stopped, its worker thread idles until Start()
-    // queue_size 1: Poll() returns the latest sample, a new sample overwrites an unread one
-    // queue_size > 1: Poll() returns the samples in order, a new sample is dropped when the queue is full
-    SignalGenerator(const char *instance_name, const SignalParametersT *params, size_t queue_size);
+    // index: the samples of this instance carry it, the consumer may use it as an array index
+    // instance_name: name of the calibration segment and of the context of this instance, must outlive the instance
+    // queue: the output samples are pushed to this queue, a new sample is dropped when the queue is full, must outlive the instance
+    SignalGenerator(uint32_t index, const char *instance_name, const SignalParametersT *params, SampleQueue &queue);
     ~SignalGenerator();
 
-    // Start the signal generator: clears the output queue, resets the sample sequence number, the overflow counter and the
-    // time base of the waveform, then returns after the first cycle
-    // Stop() and Start() must be called from the thread which polls (the queue is cleared on the consumer side), not at the same
-    // time as Poll(). The consumer has to reset its expected sequence number, the first sample after Start() has seq 0
+    // Start the signal generator: resets the sample counter, the overflow counter and the time base of the waveform,
+    // then returns after the first cycle
+    // The shared queue is not cleared, it may still hold samples from before a Stop()
     // Does nothing when already running
     void Start();
 
@@ -108,9 +184,7 @@ class SignalGenerator {
     // Does nothing when already stopped
     void Stop();
 
-    // Get the next sample from the output queue, empty if there is no new one
-    // May be called from any thread, but only from one thread at a time (single consumer)
-    std::optional<SampleT> Poll();
+    uint32_t index() const { return index_; }
 };
 
 } // namespace signal_generator

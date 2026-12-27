@@ -308,7 +308,7 @@ Without contexts, the instrumentation has to get the identity from somewhere. Th
 |---|---|---|
 | One event per instance, created with the instance name, and measurements registered with the instance name as prefix | [cpp_demo](../examples/cpp_demo/README.md) | A time series per instance. The instance has to know its name, and every instrumented function it calls has to get the name passed as a parameter. A shared helper function without this parameter cannot be attributed. |
 | One shared event and a measurement which identifies the instance | [multi_thread_demo](../examples/multi_thread_demo/README.md), measurement `worker_id` | One mixed series. The tool would have to split it by the value of the identity signal, which XCP tools do not do, see [6.2](#62-splitting-in-the-target-or-in-the-tool). The instrumented code still has to know the identity, and the timestamps of the shared event may decline. |
-| One event per thread, kept in thread-local storage | The first C version of the thread context, quoted at the end of the [thread_context_demo README](../examples/thread_context_demo/README.md) | A time series per thread. Shared code needs no parameter, the identity comes from the thread. But the identity is then the thread, not the instance. It is wrong when one thread works for several instances, or when the work of one instance moves from one thread to another. |
+| One event per thread, kept in thread-local storage | The first C version of the thread context, no longer in the repository | A time series per thread. Shared code needs no parameter, the identity comes from the thread. But the identity is then the thread, not the instance. It is wrong when one thread works for several instances, or when the work of one instance moves from one thread to another. |
 
 Only the first way gives a real time series per instance, and it requires that the identity is passed along explicitly to every instrumented code location.
 
@@ -337,7 +337,7 @@ Both give consistent time series. The id and the values are copied in the same s
 
 | | Split in the target: one event per context | Split in the tool: context id as a signal |
 |---|---|---|
-| Events | C × L, plus one span event per context. Limited by `OPTION_DAQ_EVENT_COUNT`, see the memory section of the [thread_context_demo README](../examples/thread_context_demo/README.md) | L |
+| Events | C × L, plus one span event per context. Limited by `OPTION_DAQ_EVENT_COUNT`, see [xcplib_cfg.md](xcplib_cfg.md) | L |
 | Number of contexts | Limited by `OPTION_DAQ_CONTEXT_COUNT` and by the event budget | Limited only by the range of the id |
 | Context which appears after the A2L file is written | Its events and measurements are not in the A2L file, it cannot be measured | Measured. The tool shows its id, its name is missing |
 | A2L file | One measurement per context and signal | One measurement per signal, plus the id and a conversion with the context names |

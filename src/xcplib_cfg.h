@@ -155,6 +155,8 @@
 // (Needs OPTION_DAQ_EVENT_LIST and on-target A2L generation, enabled in the default and the shm configuration only)
 #define OPTION_DAQ_CONTEXT_LIST
 
+#ifdef OPTION_DAQ_CONTEXT_LIST
+
 // Maximum number of contexts
 // Needs 16 bytes of memory per context
 #define OPTION_DAQ_CONTEXT_COUNT (8)
@@ -191,16 +193,18 @@
 // Larger arrays need more, e.g. the 1600 x 1200 image of multi_thread_demo about 50 KB
 #define OPTION_DAQ_MEM_SIZE (1024 * 16)
 
+#endif // OPTION_DAQ_CONTEXT_LIST
+
 // Create an cyclic default DAQ event with event id=0 for asynchronous data acquisition
 // May be used as default_event for xcpclient, since xcpclient V4.x explicitly specified as commandline option
 // (Needs OPTION_DAQ_EVENT_LIST)
-// #define OPTION_DAQ_ASYNC_EVENT
+#define OPTION_DAQ_ASYNC_EVENT
 
 // Enable VLSD DAQ lists (experimental, non-standard XCP extension, see docs/VLSD.md)
 // SET_DAQ_LIST_MODE bit 0x80 switches a DAQ list to variable length mode: its single ODT entry points to a 32 bit length field in front of the object,
 // only the actual length is transferred per event
 // Enabled in the default configuration only
-#define OPTION_DAQ_VLSD
+// #define OPTION_DAQ_VLSD
 
 // Transport layer queue, vectored IO, lockless with variable queue entry size
 // This is the default queue for 64 bit platforms
