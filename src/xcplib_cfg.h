@@ -198,7 +198,7 @@
 // Create an cyclic default DAQ event with event id=0 for asynchronous data acquisition
 // May be used as default_event for xcpclient, since xcpclient V4.x explicitly specified as commandline option
 // (Needs OPTION_DAQ_EVENT_LIST)
-#define OPTION_DAQ_ASYNC_EVENT
+// #define OPTION_DAQ_ASYNC_EVENT
 
 // Enable VLSD DAQ lists (experimental, non-standard XCP extension, see docs/VLSD.md)
 // SET_DAQ_LIST_MODE bit 0x80 switches a DAQ list to variable length mode: its single ODT entry points to a 32 bit length field in front of the object,
