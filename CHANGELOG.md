@@ -33,6 +33,16 @@ Pull requests:
 - Centralize event metadata lookup and validate event IDs (#168)
 - Optimize linear regression filter (#169)
 - Do not let a second XCP server bind the same port (#171)
+- Physical units for A2L measurement arrays and matrices (#172)
+- Fix field offsets above 64 KB in the C++ A2L component macros (#173)
+- Fix missing C linkage of A2L helper functions (#174)
+- Fix C++ `A2lOnce` guards sharing state across source files (#176)
+- Fix `DaqEventVar`, `DaqEventAtVar` and `DaqTriggerEventVar` sharing state between call sites (#177)
+- Fix rounding of 32 bit limits in generated A2L files (#178)
+- Fix DAQ timestamp ticks in generated A2L files (#179)
+- Fix the maximum ODT entry size check (#180)
+- Fix the name length checks (#181)
+- Fix `clockGetString` for microsecond clocks (#182)
 
 Examples:
 - `multi_thread_demo`: Motion JPEG video, measurement of large arrays.
