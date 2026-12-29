@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.14)
 
-project(xcplite VERSION 2.4.3 LANGUAGES C CXX)
+project(xcplite VERSION 2.5.0 LANGUAGES C CXX)
 # keep in sync with src/xcplib_cfg.h version defines (OPTION_VERSION_MAJOR, OPTION_VERSION_MINOR, OPTION_VERSION_PATCH)
 
 
@@ -13,6 +13,18 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
 else()
     set(_xcplite_is_top_level OFF)
 endif()
+
+# Build number, incremented on every cmake run (configure step, build.sh always runs it), stored in the CMake cache of the build directory
+# Optional for the EPK of an application: #include "build_number.h" and #define OPTION_PROJECT_VERSION "V1.0." BUILD_NUMBER
+if(_xcplite_is_top_level)
+    set(_xcplite_build_number_var BUILD_NUMBER)
+else()
+    set(_xcplite_build_number_var XCPLITE_BUILD_NUMBER) # The consuming project may have its own BUILD_NUMBER
+endif()
+math(EXPR _xcplite_build_number "0${${_xcplite_build_number_var}} + 1")
+set(${_xcplite_build_number_var} ${_xcplite_build_number} CACHE INTERNAL "Incremented on every cmake run")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/build_number.h "#define BUILD_NUMBER \"${_xcplite_build_number}\"\n")
+include_directories(${CMAKE_CURRENT_BINARY_DIR}) # Directory scope, not visible in a consuming project
 
 # =============================================================================
 # Build configuration
@@ -133,7 +145,7 @@ endif()
 #     shm      -> shmtool, xcpdaemon
 #     others   -> (none)
 #   XCPLITE_BUILD_RUST_TOOLS  (any configuration)
-#                -> xcpclient, bintool  (requires cargo)
+#                -> xcpclient, bintool  (requires cargo; build.sh builds them with cargo itself, one by one)
 #   XCPLITE_BUILD_BPF_DEMO  (default configuration, Linux only)
 #                -> bpf_demo  (requires libbpf; set OFF to skip the slow find_library probe)
 #   XCPLITE_INSTALL  (any configuration)
@@ -345,8 +357,11 @@ if(XCPLITE_BUILD_EXAMPLES)
         add_executable(hello_xcp_cpp examples/hello_xcp_cpp/src/main.cpp)
         target_link_libraries(hello_xcp_cpp PRIVATE xcplite)
 
-        add_executable(point_cloud_demo examples/point_cloud_demo/src/main.cpp)
+        add_executable(point_cloud_demo examples/point_cloud_demo/src/main.cpp examples/point_cloud_demo/src/point_source.cpp examples/point_cloud_demo/src/bouncing_sim.cpp examples/point_cloud_demo/src/lidar_sim.cpp)
         target_link_libraries(point_cloud_demo PRIVATE xcplite)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_sources(point_cloud_demo PRIVATE examples/point_cloud_demo/src/rplidar.cpp)
+        endif()
 
         add_executable(c_demo examples/c_demo/src/main.c)
         target_link_libraries(c_demo PRIVATE xcplite)
@@ -354,13 +369,13 @@ if(XCPLITE_BUILD_EXAMPLES)
         add_executable(cpp_demo examples/cpp_demo/src/main.cpp examples/cpp_demo/src/sig_gen.cpp examples/cpp_demo/src/lookup.cpp)
         target_link_libraries(cpp_demo PRIVATE xcplite)
 
-        add_executable(thread_context_demo examples/thread_context_demo/src/main.cpp examples/thread_context_demo/src/sig_gen.cpp)
+        add_executable(thread_context_demo examples/thread_context_demo/src/main.cpp examples/thread_context_demo/src/sig_gen.cpp examples/thread_context_demo/src/histogram.cpp)
         target_link_libraries(thread_context_demo PRIVATE xcplite)
 
         add_executable(struct_demo examples/struct_demo/src/main.c)
         target_link_libraries(struct_demo PRIVATE xcplite)
 
-        add_executable(multi_thread_demo examples/multi_thread_demo/src/main.c examples/multi_thread_demo/src/work.c)
+        add_executable(multi_thread_demo examples/multi_thread_demo/src/main.c examples/multi_thread_demo/src/work.c examples/multi_thread_demo/src/mjpeg.c)
         target_link_libraries(multi_thread_demo PRIVATE xcplite)
 
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -567,6 +582,9 @@ if(XCPLITE_BUILD_TESTS)
             set_tests_properties(${_xcp_unit_test} PROPERTIES LABELS "unit" TIMEOUT 60)
         endforeach()
 
+        # context_test returns 77 when the library is built without OPTION_DAQ_CONTEXT_LIST (default)
+        set_tests_properties(context_test PROPERTIES SKIP_RETURN_CODE 77)
+
         # a2l_test validates its generated A2L with the external 'a2ltool'; register only if present.
         find_program(A2LTOOL_EXECUTABLE a2ltool)
         if(A2LTOOL_EXECUTABLE)
@@ -694,9 +712,10 @@ if(XCPLITE_BUILD_RUST_TOOLS)
             VERBATIM
         )
         message(STATUS "Building bintool (Rust, cargo)")
+
         # Note: 'cmake --install' does NOT run 'cargo install' for these tools.
-        # Use 'build.sh rust_tools cargo_install' or run 'cargo install --path tools/xcpclient'
-        # and 'cargo install --path tools/bintool' manually to install to ~/.cargo/bin.
+        # Use 'build.sh rust_tools cargo_install' (or a single tool: 'build.sh xcpclient cargo_install'), or run
+        # 'cargo install --path tools/<crate>' to install to ~/.cargo/bin.
     endif()
 endif() # XCPLITE_BUILD_RUST_TOOLS
 

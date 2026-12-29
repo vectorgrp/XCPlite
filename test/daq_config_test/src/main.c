@@ -32,17 +32,23 @@
 //-----------------------------------------------------------------------------------------------------
 // Test configuration
 
+#ifdef XCP_ENABLE_DAQ_VLSD
+#define TEST_QUEUE_SIZE ((size_t)16 * 1024 + 2 * (size_t)XCP_DAQ_VLSD_MAX_LENGTH) // Holds a VLSD sample of maximum length
+#else
 #define TEST_QUEUE_SIZE ((size_t)16 * 1024)
+#endif
 
-// DTO size dependent parameters, valid for any XCPTL_MAX_DTO_SIZE (1024 by default, 248 with OPTION_QUEUE_64_FIX_SIZE)
-// The first ODT of a DAQ list carries the payload of 4 large entries plus one rest entry, which fill it exactly
-// Default: 4*248 + 24 = 1016, OPTION_QUEUE_64_FIX_SIZE: 4*56 + 16 = 240
-#define TEST_MAX_ENTRY_SIZE 248                                // XCP_MAX_ODT_ENTRY_SIZE, advertised in GET_DAQ_RESOLUTION_INFO
-#define TEST_ODT_PAYLOAD (XCPTL_MAX_DTO_SIZE - 8)              // First ODT payload limit: DTO size - 4 byte ODT header - 4 byte timestamp
-#define TEST_ENTRY_SIZE_ ((((TEST_ODT_PAYLOAD - 8) / 4)) & ~3) // Leave at least 8 bytes for the rest entry
-#define TEST_ENTRY_SIZE (TEST_ENTRY_SIZE_ > TEST_MAX_ENTRY_SIZE ? TEST_MAX_ENTRY_SIZE : TEST_ENTRY_SIZE_) // Size of the 4 large entries
-#define TEST_REST_SIZE (TEST_ODT_PAYLOAD - 4 * TEST_ENTRY_SIZE)                                           // Size of the 5th entry, which fills the first ODT exactly
-static_assert(5 * TEST_ENTRY_SIZE > TEST_ODT_PAYLOAD, "5 large entries must overflow the first ODT");
+// DTO size dependent parameters, valid for any XCPTL_MAX_DTO_SIZE (1464 with OPTION_MTU 1500, 248 with OPTION_QUEUE_64_FIX_SIZE)
+// The first ODT of a DAQ list carries the payload of TEST_LARGE_COUNT large entries plus one rest entry, which fill it exactly
+// OPTION_MTU 1500: 6*240 + 16 = 1456, OPTION_QUEUE_64_FIX_SIZE: 4*56 + 16 = 240
+#define TEST_MAX_ENTRY_SIZE 248                                                                    // XCP_MAX_ODT_ENTRY_SIZE, advertised in GET_DAQ_RESOLUTION_INFO
+#define TEST_ODT_PAYLOAD (XCPTL_MAX_DTO_SIZE - 8)                                                  // First ODT payload limit: DTO size - 4 byte ODT header - 4 byte timestamp
+#define TEST_LARGE_COUNT_ ((TEST_ODT_PAYLOAD - 8 + TEST_MAX_ENTRY_SIZE - 1) / TEST_MAX_ENTRY_SIZE) // Leave at least 8 bytes for the rest entry
+#define TEST_LARGE_COUNT (TEST_LARGE_COUNT_ < 4 ? 4 : TEST_LARGE_COUNT_)                           // Number of large entries
+#define TEST_ENTRY_SIZE (((TEST_ODT_PAYLOAD - 8) / TEST_LARGE_COUNT) & ~3)                         // Size of the large entries
+#define TEST_REST_SIZE (TEST_ODT_PAYLOAD - TEST_LARGE_COUNT * TEST_ENTRY_SIZE)                     // Size of the rest entry, which fills the first ODT exactly
+static_assert(TEST_ENTRY_SIZE <= TEST_MAX_ENTRY_SIZE, "large entry size out of range");
+static_assert((TEST_LARGE_COUNT + 1) * TEST_ENTRY_SIZE > TEST_ODT_PAYLOAD, "one more large entry must overflow the first ODT");
 static_assert(TEST_REST_SIZE >= 4 && TEST_REST_SIZE + 4 <= TEST_MAX_ENTRY_SIZE, "rest entry size out of range");
 
 typedef union {
@@ -123,9 +129,9 @@ static uint8_t write_daq(uint8_t size, uint8_t ext, uint32_t addr) {
     return run_command(command, sizeof(command));
 }
 
-static uint8_t set_daq_list_mode_with_options(uint16_t daq, uint16_t event, uint8_t prescaler, uint8_t priority) {
+static uint8_t set_daq_list_mode_full(uint16_t daq, uint16_t event, uint8_t mode, uint8_t prescaler, uint8_t priority) {
     uint8_t command[CRO_SET_DAQ_LIST_MODE_LEN] = {CC_SET_DAQ_LIST_MODE};
-    command[1] = DAQ_MODE_TIMESTAMP;
+    command[1] = mode;
     set_u16(&command[2], daq);
     set_u16(&command[4], event);
     command[6] = prescaler;
@@ -133,7 +139,13 @@ static uint8_t set_daq_list_mode_with_options(uint16_t daq, uint16_t event, uint
     return run_command(command, sizeof(command));
 }
 
+static uint8_t set_daq_list_mode_with_options(uint16_t daq, uint16_t event, uint8_t prescaler, uint8_t priority) {
+    return set_daq_list_mode_full(daq, event, DAQ_MODE_TIMESTAMP, prescaler, priority);
+}
+
 static uint8_t set_daq_list_mode(uint16_t daq, uint16_t event) { return set_daq_list_mode_with_options(daq, event, 1, 0); }
+
+static uint8_t set_daq_list_mode_vlsd(uint16_t daq, uint16_t event) { return set_daq_list_mode_full(daq, event, DAQ_MODE_TIMESTAMP | DAQ_MODE_VLSD, 1, 0); }
 
 static uint8_t start_stop_daq_list(uint16_t daq, uint8_t mode) {
     uint8_t command[CRO_START_STOP_DAQ_LIST_LEN] = {CC_START_STOP_DAQ_LIST};
@@ -240,7 +252,7 @@ static void expect_empty_queue(void) { CHECK(queuePeek(test_queue, 0, NULL, NULL
 // Verify identity, length and content, not merely the number of queued buffers.
 // queuePeek includes the transport header space; the transport stub never fills it.
 // All payloads used here are multiples of 4, so default queue padding adds no bytes.
-static void expect_dto(uint16_t daq, const void *payload, uint16_t size) {
+static uint32_t expect_dto(uint16_t daq, const void *payload, uint16_t size) {
     tQueueBuffer dto = queuePeek(test_queue, 0, NULL, NULL);
     CHECK(dto.buffer != NULL);
     CHECK(dto.size == XCPTL_TRANSPORT_LAYER_HEADER_SIZE + 8 + size);
@@ -249,8 +261,11 @@ static void expect_dto(uint16_t daq, const void *payload, uint16_t size) {
     uint16_t received_daq;
     memcpy(&received_daq, &packet[2], sizeof(received_daq));
     CHECK(received_daq == daq);
+    uint32_t timestamp;
+    memcpy(&timestamp, &packet[4], sizeof(timestamp));
     CHECK(memcmp(&packet[8], payload, size) == 0); // Skip DAQ header and timestamp.
     queueRelease(test_queue, &dto);
+    return timestamp;
 }
 
 static void configure_and_measure(void) {
@@ -428,28 +443,28 @@ static void test_odt_entry_allocation_overflow(void) {
     reinitialize_and_measure();
 }
 
-// Four large entries fit; a fifth exceeds the first-ODT payload limit (1016 bytes by default).
+// TEST_LARGE_COUNT large entries fit; one more exceeds the first-ODT payload limit (1456 bytes with OPTION_MTU 1500).
 // Require rejection and recovery after FREE_DAQ. Do not require rollback or depend on
 // the pointer's value following CRC_DAQ_CONFIG (Table 232, p. 249).
 static void test_odt_size_overflow(void) {
-    allocate_single_odt(5);
-    for (unsigned i = 0; i < 4; i++)
+    allocate_single_odt(TEST_LARGE_COUNT + 1);
+    for (unsigned i = 0; i < TEST_LARGE_COUNT; i++)
         CHECK(write_daq(TEST_ENTRY_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
     CHECK(write_daq(TEST_ENTRY_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_DAQ_CONFIG);
     CHECK(XcpIsConnected());
     reinitialize_and_measure();
 }
 
-// Positive boundary: 4 large entries + rest entry plus header/timestamp exactly fills MAX_DTO (default 4*248 + 24).
+// Positive boundary: TEST_LARGE_COUNT large entries + rest entry plus header/timestamp exactly fills MAX_DTO (OPTION_MTU 1500: 6*240 + 16).
 // It must still acquire a queue buffer and copy all configured bytes correctly.
 static void test_dto_size_limit(void) {
     uint8_t measurement[TEST_ODT_PAYLOAD];
     for (unsigned i = 0; i < sizeof(measurement); i++)
         measurement[i] = (uint8_t)i;
-    allocate_single_odt(5);
-    for (unsigned i = 0; i < 4; i++)
+    allocate_single_odt(TEST_LARGE_COUNT + 1);
+    for (unsigned i = 0; i < TEST_LARGE_COUNT; i++)
         CHECK(write_daq(TEST_ENTRY_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(i * TEST_ENTRY_SIZE, test_event)) == CRC_CMD_OK);
-    CHECK(write_daq(TEST_REST_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(4 * TEST_ENTRY_SIZE, test_event)) == CRC_CMD_OK);
+    CHECK(write_daq(TEST_REST_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(TEST_LARGE_COUNT * TEST_ENTRY_SIZE, test_event)) == CRC_CMD_OK);
     start_list(0);
     XcpEventExt(test_event, measurement);
     expect_dto(0, measurement, sizeof(measurement));
@@ -505,11 +520,11 @@ static void test_rewrite_overflow(void) {
     uint8_t measurement[TEST_ODT_PAYLOAD];
     for (unsigned i = 0; i < sizeof(measurement); i++)
         measurement[i] = (uint8_t)i;
-    allocate_single_odt(5);
-    for (unsigned i = 0; i < 4; i++)
+    allocate_single_odt(TEST_LARGE_COUNT + 1);
+    for (unsigned i = 0; i < TEST_LARGE_COUNT; i++)
         CHECK(write_daq(TEST_ENTRY_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(i * TEST_ENTRY_SIZE, test_event)) == CRC_CMD_OK);
-    CHECK(write_daq(TEST_REST_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(4 * TEST_ENTRY_SIZE, test_event)) == CRC_CMD_OK);
-    CHECK(set_daq_ptr(0, 0, 4) == CRC_CMD_OK);
+    CHECK(write_daq(TEST_REST_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(TEST_LARGE_COUNT * TEST_ENTRY_SIZE, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(0, 0, TEST_LARGE_COUNT) == CRC_CMD_OK);
     CHECK(write_daq(TEST_REST_SIZE + 4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_DAQ_CONFIG);
     start_list(0);
     XcpEventExt(test_event, measurement);
@@ -608,11 +623,11 @@ static void test_write_multiple_odt_boundary(void) {
 }
 
 // Individual sizes and entry indices are valid, but the second batch element takes
-// the ODT payload 4 bytes beyond its limit (default from 992 to 1020 bytes, limit 1016). Preserve the
+// the ODT payload 4 bytes beyond its limit (OPTION_MTU 1500: from 1200 to 1460 bytes, limit 1456). Preserve the
 // CRC_DAQ_CONFIG response while clearing all DAQs, not only the offending ODT.
 static void test_write_multiple_dto_overflow(void) {
-    allocate_single_odt(5);
-    for (unsigned i = 0; i < 3; i++)
+    allocate_single_odt(TEST_LARGE_COUNT + 1);
+    for (unsigned i = 0; i < TEST_LARGE_COUNT - 1; i++)
         CHECK(write_daq(TEST_ENTRY_SIZE, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
     CHECK(write_daq_multiple(TEST_ENTRY_SIZE, TEST_REST_SIZE + 4) == CRC_DAQ_CONFIG);
     expect_configuration_cleared();
@@ -663,6 +678,18 @@ static void test_write_while_running(void) {
     expect_empty_queue();
 }
 
+static const uint64_t event_clock_value = 0x1020304050607080ULL;
+static unsigned event_clock_reads;
+static bool event_clock_zero_first;
+
+static uint64_t count_event_clock(void) {
+    ++event_clock_reads;
+    if ((event_clock_zero_first == true) && (event_clock_reads == 1U)) {
+        return 0;
+    }
+    return event_clock_value + event_clock_reads - 1;
+}
+
 // One event may serve two DAQs. Check each DAQ ID and its distinct value, so two
 // copies of the same DAQ cannot pass. Optionally repeat head and tail associations to
 // exercise the original test's multi-node cycle scenario as a separate case.
@@ -686,19 +713,30 @@ static void measure_shared_event(bool repeat_association) {
         }
     }
     CHECK(start_stop_synch(1) == CRC_CMD_OK);
-    XcpEventExt(test_event, (const uint8_t *)measurement);
-    // Do not prescribe ordering between DAQs of equal priority.
-    bool seen[2] = {false, false};
-    for (unsigned i = 0; i < 2; i++) {
-        tQueueBuffer dto = queuePeek(test_queue, 0, NULL, NULL);
-        CHECK(dto.buffer != NULL && dto.size >= XCPTL_TRANSPORT_LAYER_HEADER_SIZE + 4);
-        uint16_t daq;
-        memcpy(&daq, dto.buffer + XCPTL_TRANSPORT_LAYER_HEADER_SIZE + 2, sizeof(daq));
-        CHECK(daq < 2 && !seen[daq]);
-        seen[daq] = true;
-        expect_dto(daq, &measurement[daq], sizeof(measurement[daq]));
+    ApplXcpRegisterGetClockCallback(count_event_clock);
+    // Edge case not tested: a clock returning 0 is read again at the next DAQ list of the event, see #165
+    // const uint32_t timestamps[] = {(uint32_t)event_clock_value, 0};
+    const uint32_t timestamps[] = {(uint32_t)event_clock_value};
+    for (unsigned sample = 0; sample < sizeof(timestamps) / sizeof(timestamps[0]); sample++) {
+        event_clock_reads = 0;
+        event_clock_zero_first = (timestamps[sample] == 0);
+        XcpEventExt(test_event, (const uint8_t *)measurement);
+        CHECK(event_clock_reads == 1);
+
+        // Do not prescribe ordering between DAQs of equal priority.
+        bool seen[2] = {false, false};
+        for (unsigned i = 0; i < 2; i++) {
+            tQueueBuffer dto = queuePeek(test_queue, 0, NULL, NULL);
+            CHECK((dto.buffer != NULL) && (dto.size >= XCPTL_TRANSPORT_LAYER_HEADER_SIZE + 4U));
+            uint16_t daq;
+            memcpy(&daq, dto.buffer + XCPTL_TRANSPORT_LAYER_HEADER_SIZE + 2, sizeof(daq));
+            CHECK((daq < 2U) && (seen[daq] == false));
+            seen[daq] = true;
+            CHECK(expect_dto(daq, &measurement[daq], sizeof(measurement[daq])) == timestamps[sample]);
+        }
+        expect_empty_queue();
     }
-    expect_empty_queue();
+    ApplXcpRegisterGetClockCallback(NULL);
 }
 
 // Basic multi-DAQ append, without any repeated SET_DAQ_LIST_MODE.
@@ -741,6 +779,77 @@ static void test_event_mismatch(void) {
     expect_dto(0, &measurement, sizeof(measurement));
     expect_empty_queue();
 }
+
+static void test_event_clock(void) {
+    const uint32_t measurement = 0x12345678;
+    const uint8_t *base = (const uint8_t *)&measurement;
+    allocate_single_odt(1);
+    CHECK(write_daq(sizeof(measurement), XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+
+    event_clock_reads = 0;
+    event_clock_zero_first = false;
+    ApplXcpRegisterGetClockCallback(count_event_clock);
+    XcpEventExt(test_event, base);
+    CHECK(event_clock_reads == 0);
+    expect_empty_queue();
+
+    start_list(0);
+    event_clock_reads = 0; // DAQ start takes its own timestamp.
+    XcpEventExt(other_event, base);
+    XcpEventExtAt(other_event, base, 0);
+    CHECK(event_clock_reads == 0);
+    expect_empty_queue();
+
+    const uint64_t explicit_timestamp = 0xAABBCCDDEEFF0123ULL;
+    XcpEventExtAt(test_event, base, explicit_timestamp);
+    CHECK(event_clock_reads == 0);
+    CHECK(expect_dto(0, &measurement, sizeof(measurement)) == (uint32_t)explicit_timestamp);
+    XcpEventExt(test_event, base);
+    CHECK(event_clock_reads == 1);
+    CHECK(expect_dto(0, &measurement, sizeof(measurement)) == (uint32_t)event_clock_value);
+    event_clock_reads = 0;
+    XcpEventExtAt(test_event, base, 0);
+    CHECK(event_clock_reads == 1);
+    CHECK(expect_dto(0, &measurement, sizeof(measurement)) == (uint32_t)event_clock_value);
+
+    event_clock_zero_first = true;
+    event_clock_reads = 0;
+    XcpEventExt(test_event, base);
+    CHECK(event_clock_reads == 1);
+    CHECK(expect_dto(0, &measurement, sizeof(measurement)) == 0);
+    event_clock_reads = 0;
+    XcpEventExtAt(test_event, base, 0);
+    CHECK(event_clock_reads == 1);
+    CHECK(expect_dto(0, &measurement, sizeof(measurement)) == 0);
+    expect_empty_queue();
+    ApplXcpRegisterGetClockCallback(NULL);
+}
+
+// Edge case not tested: FREE_DAQ inside the clock callback, see #165
+// FREE_DAQ does not wait for a running event in another thread, a rescan after the clock read would only cover this case
+#if 0
+static uint64_t free_daq_during_clock(void) {
+    event_clock_reads++;
+    CHECK(free_daq() == CRC_CMD_OK);
+    return event_clock_value;
+}
+
+static void test_event_clock_free_daq(void) {
+    const uint32_t measurement = 0x12345678;
+    allocate_single_odt(1);
+    CHECK(write_daq(sizeof(measurement), XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    start_list(0);
+
+    // Complete FREE_DAQ after the event finds a matching list, before it queues a DTO.
+    event_clock_reads = 0;
+    ApplXcpRegisterGetClockCallback(free_daq_during_clock);
+    XcpEventExt(test_event, (const uint8_t *)&measurement);
+    ApplXcpRegisterGetClockCallback(NULL);
+    CHECK(event_clock_reads == 1);
+    CHECK(XcpIsDaqRunning() == false);
+    expect_empty_queue();
+}
+#endif
 
 // XCPlite TEST_CHECKS policy requires all allocated entries to be populated.
 // Prepare is optional (7.5.4.5, p. 166): direct start must detect a leading, middle
@@ -845,6 +954,212 @@ static void test_prescaler_rejected_configuration(void) {
 #endif
 
 //-----------------------------------------------------------------------------------------------------
+// VLSD DAQ lists (docs/VLSD.md)
+
+#ifdef XCP_ENABLE_DAQ_VLSD
+
+// Configure DAQ list 0 with the given ODT entry sizes in ODT 0, 0 = allocated but not written
+static void configure_vlsd_entries(uint8_t count, uint8_t size) {
+    CHECK(alloc_daq(1) == CRC_CMD_OK);
+    CHECK(alloc_odt(0, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(0, 0, count) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(0, 0, 0) == CRC_CMD_OK);
+    for (uint8_t i = 0; size != 0 && i < count; i++) {
+        CHECK(write_daq(size, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(4 * i, test_event)) == CRC_CMD_OK);
+    }
+    CHECK(set_daq_list_mode_vlsd(0, test_event) == CRC_CMD_OK);
+}
+
+// One ODT with one ODT entry of size 4 is a valid VLSD DAQ list
+static void test_vlsd_valid(void) {
+    configure_vlsd_entries(1, 4);
+    CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
+    CHECK(start_stop_synch(3) == CRC_CMD_OK);
+    CHECK(start_stop_synch(1) == CRC_CMD_OK);
+    CHECK(XcpIsDaqRunning());
+    CHECK(start_stop_synch(0) == CRC_CMD_OK);
+    CHECK(!XcpIsDaqRunning());
+}
+
+// Select and start must reject every other shape
+static void test_vlsd_invalid_shape(void) {
+    configure_vlsd_entries(2, 4); // two ODT entries
+    CHECK(start_stop_daq_list(0, 2) == CRC_DAQ_CONFIG);
+    CHECK(start_stop_daq_list(0, 1) == CRC_DAQ_CONFIG);
+    CHECK(free_daq() == CRC_CMD_OK);
+
+    configure_vlsd_entries(1, 8); // ODT entry size not 4
+    CHECK(start_stop_daq_list(0, 2) == CRC_DAQ_CONFIG);
+    CHECK(free_daq() == CRC_CMD_OK);
+
+    configure_vlsd_entries(1, 0); // ODT entry not written
+    CHECK(start_stop_daq_list(0, 2) == CRC_DAQ_CONFIG);
+    CHECK(free_daq() == CRC_CMD_OK);
+
+    CHECK(alloc_daq(1) == CRC_CMD_OK); // two ODTs
+    CHECK(alloc_odt(0, 2) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(0, 0, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(0, 1, 1) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(0, 0, 0) == CRC_CMD_OK);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(0, 1, 0) == CRC_CMD_OK);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(4, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode_vlsd(0, test_event) == CRC_CMD_OK);
+    CHECK(start_stop_daq_list(0, 2) == CRC_DAQ_CONFIG);
+    CHECK(!XcpIsDaqRunning());
+}
+
+// The mode may be changed after select, start selected must check again
+static void test_vlsd_mode_after_select(void) {
+    allocate_single_odt(2);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(4, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode(0, test_event) == CRC_CMD_OK);
+    CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode_vlsd(0, test_event) == CRC_CMD_OK);
+    CHECK(start_stop_synch(3) == CRC_DAQ_CONFIG);
+    CHECK(start_stop_synch(1) == CRC_DAQ_CONFIG);
+    CHECK(!XcpIsDaqRunning());
+}
+
+// Length field and data of the VLSD object, the base address given to XcpEventExt
+static union {
+    uint32_t length;
+    uint8_t bytes[4 + XCP_DAQ_VLSD_MAX_LENGTH];
+} vlsd_object;
+
+static void set_vlsd_object(uint32_t length) {
+    vlsd_object.length = length;
+    for (uint32_t i = 0; i < XCP_DAQ_VLSD_MAX_LENGTH; i++)
+        vlsd_object.bytes[4 + i] = (uint8_t)(i * 7 + 1);
+}
+
+static void start_vlsd_list(void) {
+    configure_vlsd_entries(1, 4);
+    CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
+    CHECK(start_stop_synch(1) == CRC_CMD_OK);
+}
+
+// Read the DTOs of one sample from the queue and compare them with the VLSD object
+// Every DTO but the last one must be full, the queue may pad the last one to 4 bytes
+static unsigned expect_vlsd_sample(uint16_t daq, uint32_t length) {
+    uint32_t received = 0;
+    unsigned odt = 0;
+    do {
+        tQueueBuffer dto = queuePeek(test_queue, 0, NULL, NULL);
+        CHECK(dto.buffer != NULL);
+        const uint8_t *packet = dto.buffer + XCPTL_TRANSPORT_LAYER_HEADER_SIZE;
+        uint16_t size = (uint16_t)(dto.size - XCPTL_TRANSPORT_LAYER_HEADER_SIZE);
+        CHECK(packet[0] == odt);
+        uint16_t received_daq;
+        memcpy(&received_daq, &packet[2], sizeof(received_daq));
+        CHECK(received_daq == daq);
+        uint16_t hs = 4;
+        if (odt == 0) {
+            uint32_t received_length;
+            memcpy(&received_length, &packet[8], sizeof(received_length));
+            CHECK(received_length == length);
+            hs = 12;
+        }
+        uint32_t n = length - received;
+        if (n > (uint32_t)(XCPTL_MAX_DTO_SIZE - hs))
+            n = XCPTL_MAX_DTO_SIZE - hs;
+        CHECK(size >= hs + n && size <= ((hs + n + 3) & ~3U));
+        CHECK(memcmp(&packet[hs], &vlsd_object.bytes[4 + received], n) == 0);
+        received += n;
+        odt++;
+        queueRelease(test_queue, &dto);
+    } while (received < length);
+    CHECK(odt <= XCP_DAQ_VLSD_MAX_DTO_COUNT);
+    return odt;
+}
+
+static unsigned measure_vlsd(uint32_t length, uint32_t expected_length) {
+    set_vlsd_object(length);
+    start_vlsd_list();
+    XcpEventExt(test_event, vlsd_object.bytes);
+    unsigned dto_count = expect_vlsd_sample(0, expected_length);
+    expect_empty_queue();
+    CHECK(start_stop_synch(0) == CRC_CMD_OK);
+    return dto_count;
+}
+
+// Length 0 is one DTO with timestamp and length only
+static void test_vlsd_transfer_empty(void) { CHECK(measure_vlsd(0, 0) == 1); }
+
+// Length not a multiple of 4, one DTO
+static void test_vlsd_transfer_small(void) { CHECK(measure_vlsd(10, 10) == 1); }
+
+// Two full DTOs and a third one with 7 bytes
+static void test_vlsd_transfer_three(void) {
+    const uint32_t length = (XCPTL_MAX_DTO_SIZE - 12) + (XCPTL_MAX_DTO_SIZE - 4) + 7;
+    CHECK(measure_vlsd(length, length) == 3);
+}
+
+// The maximum length fills XCP_DAQ_VLSD_MAX_DTO_COUNT full DTOs
+static void test_vlsd_transfer_max(void) { CHECK(measure_vlsd(XCP_DAQ_VLSD_MAX_LENGTH, XCP_DAQ_VLSD_MAX_LENGTH) == XCP_DAQ_VLSD_MAX_DTO_COUNT); }
+
+// A length above the maximum is sent as 0, without data
+static void test_vlsd_transfer_too_long(void) { CHECK(measure_vlsd(XCP_DAQ_VLSD_MAX_LENGTH + 1, 0) == 1); }
+
+// A standard DAQ list on the same event gets the same timestamp, the order of the DAQ lists is not specified
+static void test_vlsd_with_standard_list(void) {
+    set_vlsd_object(10);
+    CHECK(alloc_daq(2) == CRC_CMD_OK);
+    CHECK(alloc_odt(0, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt(1, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(0, 0, 1) == CRC_CMD_OK);
+    CHECK(alloc_odt_entry(1, 0, 1) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(0, 0, 0) == CRC_CMD_OK);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(4, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_ptr(1, 0, 0) == CRC_CMD_OK);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode(0, test_event) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode_vlsd(1, test_event) == CRC_CMD_OK);
+    CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
+    CHECK(start_stop_daq_list(1, 2) == CRC_CMD_OK);
+    CHECK(start_stop_synch(1) == CRC_CMD_OK);
+    XcpEventExt(test_event, vlsd_object.bytes);
+
+    uint32_t timestamp[2] = {0, 0};
+    bool seen[2] = {false, false};
+    for (unsigned i = 0; i < 2; i++) {
+        tQueueBuffer dto = queuePeek(test_queue, 0, NULL, NULL);
+        CHECK(dto.buffer != NULL);
+        const uint8_t *packet = dto.buffer + XCPTL_TRANSPORT_LAYER_HEADER_SIZE;
+        uint16_t daq;
+        memcpy(&daq, &packet[2], sizeof(daq));
+        CHECK(daq < 2 && !seen[daq]);
+        seen[daq] = true;
+        memcpy(&timestamp[daq], &packet[4], sizeof(timestamp[daq]));
+        if (daq == 0) {
+            CHECK(dto.size == XCPTL_TRANSPORT_LAYER_HEADER_SIZE + 8 + 4);
+            CHECK(memcmp(&packet[8], &vlsd_object.bytes[4], 4) == 0);
+        } else {
+            uint32_t length;
+            memcpy(&length, &packet[8], sizeof(length));
+            CHECK(length == 10);
+            CHECK(memcmp(&packet[12], &vlsd_object.bytes[4], 10) == 0);
+        }
+        queueRelease(test_queue, &dto);
+    }
+    CHECK(timestamp[0] == timestamp[1]);
+    expect_empty_queue();
+    CHECK(start_stop_synch(0) == CRC_CMD_OK);
+}
+
+#else
+
+// Without OPTION_DAQ_VLSD, the mode bit is rejected
+static void test_vlsd_disabled(void) {
+    allocate_single_odt(1);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode_vlsd(0, test_event) == CRC_OUT_OF_RANGE);
+}
+
+#endif
+
+//-----------------------------------------------------------------------------------------------------
 // Named cases let CTest run each in a fresh process with a timeout. Direct execution
 // without arguments also runs all cases, but stops at the first failure.
 
@@ -882,8 +1197,23 @@ static const tTestCase cases[] = {
     {"repeated_association", test_repeated_association},
     {"repeated_shared_association", test_repeated_shared_association},
     {"event_mismatch", test_event_mismatch},
+    {"event_clock", test_event_clock},
+    // {"event_clock_free_daq", test_event_clock_free_daq}, // Edge case not tested, see #165
     {"start_incomplete", test_start_incomplete},
     {"start_selected_only", test_start_selected_only},
+#ifdef XCP_ENABLE_DAQ_VLSD
+    {"vlsd_valid", test_vlsd_valid},
+    {"vlsd_invalid_shape", test_vlsd_invalid_shape},
+    {"vlsd_mode_after_select", test_vlsd_mode_after_select},
+    {"vlsd_transfer_empty", test_vlsd_transfer_empty},
+    {"vlsd_transfer_small", test_vlsd_transfer_small},
+    {"vlsd_transfer_three", test_vlsd_transfer_three},
+    {"vlsd_transfer_max", test_vlsd_transfer_max},
+    {"vlsd_transfer_too_long", test_vlsd_transfer_too_long},
+    {"vlsd_with_standard_list", test_vlsd_with_standard_list},
+#else
+    {"vlsd_disabled", test_vlsd_disabled},
+#endif
 #ifdef XCP_ENABLE_DAQ_PRESCALER
     {"prescaler_rejected_configuration", test_prescaler_rejected_configuration},
 #endif

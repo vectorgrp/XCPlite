@@ -119,8 +119,8 @@ Calibration segments are thread safe and lock free (RCU, see [CAL_RCU.md](CAL_RC
 | `XcpGetCalSegSize(index)` | function | Segment size in bytes | `OPTION_CAL_SEGMENTS` | — |
 | `XcpGetCalSegNumber(index)` | function | XCP/A2L segment number (`XCP_UNDEFINED_CALSEG_NUM` for blocks) | `OPTION_CAL_SEGMENTS` | — |
 | `XcpResetAllCalSegs()` | function | Switch all segments to their default page (emergency) | `OPTION_CAL_SEGMENTS`, `OPTION_ENABLE_PERSISTENCE` | — |
-| `XcpFreeze()` | function | Write the working pages to the persistence file; they become the defaults of the next run | `OPTION_CAL_SEGMENTS`, `OPTION_ENABLE_PERSISTENCE` | silkit_demo |
-| `XcpBinWrite(epk)` | function | Create the persistence file with the current working pages as defaults | `OPTION_ENABLE_PERSISTENCE` | — |
+| `XcpFreeze()` | function | Write the active pages (normally the working pages) to the persistence file; they become the defaults of the next run | `OPTION_CAL_SEGMENTS`, `OPTION_ENABLE_PERSISTENCE` | silkit_demo |
+| `XcpBinWrite(epk)` | function | Create the persistence file with the events, segments and their current default pages (done by `A2lFinalize()`) | `OPTION_ENABLE_PERSISTENCE` | — |
 
 ### 1.5 Calibration segments: macros (C only)
 
@@ -369,6 +369,8 @@ Set the addressing mode before the registrations it applies to. It stays active 
 | `A2lCreatePhysMeasurementInstance(inst, name, …)` | macro | As above, with a unit | — | hello_xcp, cpp_demo |
 | `A2lCreateMeasurementArrayInstance(inst, name, comment)` | macro | 1D array with an instance name prefix | — | — |
 | `A2lCreateMeasurementMatrixInstance(inst, name, comment)` | macro | 2D array with an instance name prefix | — | — |
+| `A2lCreateVlsdObject(var, root_type, idl, comment)` | macro | Variable length object ([xcplib_vlsd.h](../inc/xcplib_vlsd.h)): struct with `uint32_t length` followed by the data, written as `MEASUREMENT <var>.length` and `BLOB <var>` with IDL annotation, see [VLSD.md](VLSD.md) | — | — (C++: `A2L_MEAS_VLSD` in point_cloud_demo) |
+| `A2lCreateVlsdObject_(name, length_ptr, capacity, root_type, idl, comment)` | function | As above, for objects on the heap or runtime names | — | — |
 
 ### 2.6 Typedefs and instances
 
@@ -468,6 +470,7 @@ The whole section requires **`!OPTION_SECTION_REGISTRATION`**. Measurements use 
 | `A2L_MEAS_ARRAY(var, comment)` / `A2L_MEAS_ARRAY_PHYS(…)` | macro | Array measurement | `OPTION_ENABLE_A2L_GENERATOR` | cpp_demo / — |
 | `A2L_MEAS_INST(var, type, comment)` / `A2L_MEAS_INST_ARRAY(…)` | macro | Typedef instance (array) | `OPTION_ENABLE_A2L_GENERATOR` | hello_xcp_cpp, silkit_demo / point_cloud_demo |
 | `A2L_MEAS_INST_PTR(var, ptr, type, comment)` / `A2L_MEAS_INST_ARRAY_PTR(…)` | macro | Typedef instance behind a pointer | `OPTION_ENABLE_A2L_GENERATOR` | hello_xcp_cpp / — |
+| `A2L_MEAS_VLSD(var, root_type, idl, comment)` | macro | Variable length object ([xcplib_vlsd.h](../inc/xcplib_vlsd.h)), see `A2lCreateVlsdObject` and [VLSD.md](VLSD.md) | `OPTION_ENABLE_A2L_GENERATOR` | point_cloud_demo |
 | `xcp::MeasurementInfo<T>`, `xcp::InstanceInfo<T>` | struct template | Descriptors created by the `A2L_MEAS*` macros | `OPTION_ENABLE_A2L_GENERATOR` | — |
 | `xcp::registerDynMeasurement(index, event, info)` | function template | Register one measurement with a relative address extension | `OPTION_ENABLE_A2L_GENERATOR` | — |
 | `XCPLIB_ALWAYS_INLINE` | macro | Force inlining, so that the templates capture the caller's stack frame | — | — |
@@ -476,7 +479,7 @@ The whole section requires **`!OPTION_SECTION_REGISTRATION`**. Measurements use 
 
 ### 3.3 Contexts and spans ([xcplib_context.hpp](../inc/xcplib_context.hpp))
 
-Included by `xcplib.hpp`. Requires **`OPTION_DAQ_CONTEXT_LIST`** and `OPTION_ENABLE_A2L_GENERATOR` (default and shm configuration only). Separates the measurement data of the same code running for several class instances or threads, see [thread_context_demo](../examples/thread_context_demo/README.md).
+Included by `xcplib.hpp`. Requires **`OPTION_DAQ_CONTEXT_LIST`** (off by default) and `OPTION_ENABLE_A2L_GENERATOR` (available in the default and shm configuration only). Separates the measurement data of the same code running for several class instances or threads, see [thread_context_demo](../examples/thread_context_demo/README.md).
 
 | Name | Kind | Description | Option | Examples |
 |---|---|---|---|---|
@@ -514,7 +517,7 @@ Namespace `xcp::a2l`. Everything requires **`OPTION_ENABLE_A2L_GENERATOR`**. The
 | `A2L_AXIS_COMPONENT(field, …)` | macro | Axis field | — | hello_xcp_cpp |
 | `A2L_MEASUREMENT_COMPONENT(field, comment, unit)` | macro | Scalar measurement field | — | hello_xcp_cpp, point_cloud_demo, silkit_demo |
 | `A2L_MEASUREMENT_ARRAY_COMPONENT(field, comment, unit)` | macro | Array measurement field | — | hello_xcp_cpp |
-| `A2L_TYPEDEF_COMPONENT(field, type_name, dim)` | macro | Nested typedef field | — | point_cloud_demo |
+| `A2L_TYPEDEF_COMPONENT(field, type_name, dim)` | macro | Nested typedef field | — | — |
 | `A2lParameterComponentInfo<T>`, `A2lMeasurementComponentInfo<T>`, `A2lTypedefComponentInfo<T>` | struct template | Component descriptors | — | — |
 | `A2lCreateTypedefTemplate<T>(…)`, `A2lCreateTypedefComponentTemplate(info)` | function template | Implementation of `A2lCreateTypedef` | — | — |
 

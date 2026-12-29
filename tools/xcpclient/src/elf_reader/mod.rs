@@ -119,9 +119,7 @@ Possible future improvements:
 */
 
 // Dwarf reader
-// This module contains modified code adapted from https://github.com/DanielT/a2ltool
-// Original code licensed under MIT/Apache-2.0
-// Copyright (c) DanielT
+// Modified code from https://github.com/DanielT/a2ltool, Copyright (c) 2021 Daniel Thaler, MIT license, see LICENSE-THIRD-PARTY
 mod debuginfo;
 use debuginfo::{DbgDataType, DebugData, FrameBase, TypeInfo, VarInfo};
 
@@ -489,7 +487,11 @@ impl ElfReader {
             }
             // The EPK segment and one more are always numbered correctly, with more the creation order at runtime is unknown here,
             // unless the segments are already in the registry from the XCP server (connected mode)
-            let user_segments: Vec<&str> = seg_definitions.iter().filter(|x| x.3.is_some() && x.0 != "epk" && !is_file_scope_decl(&x.0, x.1)).map(|x| x.0.as_str()).collect();
+            let user_segments: Vec<&str> = seg_definitions
+                .iter()
+                .filter(|x| x.3.is_some() && x.0 != "epk" && !is_file_scope_decl(&x.0, x.1))
+                .map(|x| x.0.as_str())
+                .collect();
             if user_segments.len() >= 2 && user_segments.iter().any(|name| reg.cal_seg_list.find_cal_seg(name).is_none()) {
                 warn!(
                     "No xcp_cals section: the calibration segment numbers ({}) are assumed in the order of the debug information. The target \

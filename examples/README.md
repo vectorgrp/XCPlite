@@ -167,7 +167,8 @@ Pure measurement demo, does not have any calibration parameters.
 ### [point_cloud_demo](point_cloud_demo/README.md)
 
 Demonstrates how to visualize dynamic data structures in the CANape 3D scene window.  
-Creates and measures an array of structures representing 3D points with additional information.
+Creates and measures an array of structures representing 3D points with additional information.  
+Measures the points also as a variable length `foxglove::PointCloud` message (VLSD, experimental), see [VLSD DAQ lists](../docs/VLSD.md).
 
 
 ### [bpf_demo](bpf_demo/README.md)

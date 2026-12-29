@@ -20,7 +20,8 @@
 // XCP parameters
 
 constexpr const char *OPTION_PROJECT_NAME = "cpp_demo";
-constexpr const char OPTION_PROJECT_VERSION[] = "V2.3";
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
 constexpr bool OPTION_USE_TCP = false;
 constexpr uint8_t OPTION_SERVER_ADDR[] = {0, 0, 0, 0};
 constexpr uint16_t OPTION_SERVER_PORT = 5555;
@@ -33,10 +34,21 @@ constexpr int OPTION_LOG_LEVEL = 4;
 struct ParametersT {
     uint16_t counter_max; // Maximum value for the main loop counter
     uint32_t delay_us;    // Sleep time in microseconds for the main loop
+    float test_axis_x[7];
+    float test_axis_y[4];
+    float test_curve[7];
+    float test_map[4][7];
 };
 
 // Default values
-const ParametersT kParameters = {.counter_max = 1000, .delay_us = 1000};
+const ParametersT kParameters = {
+    .counter_max = 1000,
+    .delay_us = 1000, //
+    .test_axis_x = {-3, -2, -1, 0, 1, 2, 3},
+    .test_axis_y = {0, 10, 50, 200},
+    .test_curve = {0, 1, 2, 3, 4, 5, 6},
+    .test_map = {{0, 1, 2, 3, 4, 5, 6}, {0, 1, 2, 3, 4, 5, 6}, {0, 1, 2, 3, 4, 5, 6}, {0, 1, 2, 3, 4, 5, 6}},
+};
 
 //-----------------------------------------------------------------------------------------------------
 // Demo global measurement values
@@ -121,10 +133,14 @@ int main() {
     // No linker file marker and section registration
     auto calseg = CalSegCreate(kParameters);
 
-    // Add the calibration segment description as a typedef instance to the A2L file
+    // Add the calibration segment description as a typedef instance to the A2L file (using the C macros, for a C++ style demo see hello_xcp_cpp)
     A2lTypedefBegin(ParametersT, &kParameters, "A2L Typedef for ParametersT");
     A2lTypedefParameterComponent(counter_max, "Maximum counter value", "", 0, 2000);
     A2lTypedefParameterComponent(delay_us, "Mainloop delay time in us", "us", 0, 999999);
+    A2lTypedefAxisComponent(test_axis_x, 7, "Demo x axis", "nm", -10, 10);
+    A2lTypedefAxisComponent(test_axis_y, 4, "Demo y axis", "rpm", 0, 1000);
+    A2lTypedefCurveComponentWithSharedAxis(test_curve, 7, "Demo curve", "ms", 0, 100, "test_axis_x");
+    A2lTypedefMapComponentWithSharedAxis(test_map, 7, 4, "Demo map", "ms", 0, 100, "test_axis_x", "test_axis_y");
     A2lTypedefEnd();
     calseg.CreateA2lTypedefInstance("ParametersT", "Main parameters");
 

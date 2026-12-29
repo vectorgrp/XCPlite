@@ -19,8 +19,8 @@ use thiserror::Error;
 
 mod bin_format;
 use bin_format::{
-    read_context_list, AppDescriptor, BinHeader, CalSegDescriptor, ContextDescriptor,
-    EventDescriptor, BIN_VERSION, CALSEG_NUMBER_UNDEFINED,
+    AppDescriptor, BIN_VERSION, BinHeader, CALSEG_NUMBER_UNDEFINED, CalSegDescriptor,
+    ContextDescriptor, EventDescriptor, read_context_list,
 };
 
 #[derive(Error, Debug)]
@@ -406,10 +406,7 @@ fn write_hex_file(
     Ok(())
 }
 
-fn read_hex_file(
-    path: &PathBuf,
-    verbose: bool,
-) -> Result<Vec<(u32, Vec<u8>)>, Bin2HexError> {
+fn read_hex_file(path: &PathBuf, verbose: bool) -> Result<Vec<(u32, Vec<u8>)>, Bin2HexError> {
     let hex_string = std::fs::read_to_string(path)?;
 
     if verbose {
@@ -427,7 +424,9 @@ fn read_hex_file(
             ihex::Record::Data { offset, mut value } => {
                 let full_address = current_extended_addr
                     .checked_add(offset as u32)
-                    .ok_or_else(|| Bin2HexError::InvalidFormat("Intel-Hex address overflow".into()))?;
+                    .ok_or_else(|| {
+                        Bin2HexError::InvalidFormat("Intel-Hex address overflow".into())
+                    })?;
                 if value.is_empty() {
                     continue;
                 }
@@ -844,7 +843,10 @@ mod tests {
             let fixture = Fixture::new();
             let bin = fixture.bin(
                 "target.bin",
-                &[("first", 0x1000, &[0xAA; 4]), ("second", 0x2000, &[0xBB; 8])],
+                &[
+                    ("first", 0x1000, &[0xAA; 4]),
+                    ("second", 0x2000, &[0xBB; 8]),
+                ],
             );
             let mut all_records = vec![data_record(0x1000, &[9, 10, 11, 12])];
             all_records.extend(records);
@@ -887,7 +889,10 @@ mod tests {
         ]);
 
         apply_hex_to_bin(&bin, &hex, false).unwrap();
-        assert_eq!(segment_data(&bin), vec![vec![1, 2, 3, 4], vec![0xBB; 4], vec![0xCC; 4]]);
+        assert_eq!(
+            segment_data(&bin),
+            vec![vec![1, 2, 3, 4], vec![0xBB; 4], vec![0xCC; 4]]
+        );
     }
 
     #[test]
@@ -908,8 +913,14 @@ mod tests {
                 ],
             );
             let mut blocks = vec![
-                vec![ihex::Record::ExtendedSegmentAddress(0x1234), data_record(0xFFFE, &[1, 2, 3, 4])],
-                vec![ihex::Record::ExtendedLinearAddress(0x1234), data_record(0xFFFE, &[5, 6, 7, 8])],
+                vec![
+                    ihex::Record::ExtendedSegmentAddress(0x1234),
+                    data_record(0xFFFE, &[1, 2, 3, 4]),
+                ],
+                vec![
+                    ihex::Record::ExtendedLinearAddress(0x1234),
+                    data_record(0xFFFE, &[5, 6, 7, 8]),
+                ],
             ];
             if reverse {
                 blocks.reverse();
@@ -919,7 +930,14 @@ mod tests {
             apply_hex_to_bin(&bin, &hex, false).unwrap();
             assert_eq!(
                 segment_data(&bin),
-                vec![vec![1, 2], vec![3, 4], vec![0xAA; 2], vec![5, 6], vec![7, 8], vec![0xAA; 2]]
+                vec![
+                    vec![1, 2],
+                    vec![3, 4],
+                    vec![0xAA; 2],
+                    vec![5, 6],
+                    vec![7, 8],
+                    vec![0xAA; 2]
+                ]
             );
         }
     }
@@ -991,15 +1009,30 @@ mod tests {
         // Check overflow in HEX records and in BIN descriptors separately.
         // Even a complete earlier segment must remain unchanged on either error.
         for (address, size, offset, data, error) in [
-            (0xFFFF_FFFC, 4, 0xFFFE, vec![1, 2, 3, 4], "record address overflow"),
+            (
+                0xFFFF_FFFC,
+                4,
+                0xFFFE,
+                vec![1, 2, 3, 4],
+                "record address overflow",
+            ),
             (u32::MAX, 1, 0xFFFF, vec![1, 2], "record address overflow"),
-            (0xFFFF_FFFE, 4, 0xFFFE, vec![1, 2], "segment 'second' address overflow"),
+            (
+                0xFFFF_FFFE,
+                4,
+                0xFFFE,
+                vec![1, 2],
+                "segment 'second' address overflow",
+            ),
         ] {
             let fixture = Fixture::new();
             let original = vec![0xBB; size];
             let bin = fixture.bin(
                 "target.bin",
-                &[("first", 0x1000, &[0xAA; 4]), ("second", address, &original)],
+                &[
+                    ("first", 0x1000, &[0xAA; 4]),
+                    ("second", address, &original),
+                ],
             );
             let hex = fixture.hex(vec![
                 data_record(0x1000, &[5, 6, 7, 8]),
@@ -1035,7 +1068,10 @@ mod tests {
             let hex = fixture.hex(records);
 
             apply_hex_to_bin(&bin, &hex, false).unwrap();
-            assert_eq!(segment_data(&bin), vec![vec![1, 2], vec![3, 4], vec![0xCC; 2]]);
+            assert_eq!(
+                segment_data(&bin),
+                vec![vec![1, 2], vec![3, 4], vec![0xCC; 2]]
+            );
         }
     }
 
@@ -1047,18 +1083,27 @@ mod tests {
             let fixture = Fixture::new();
             let source = fixture.bin(
                 "source.bin",
-                &[("first", 0x1000, &[1, 2, 3, 4]), ("second", second_addr, &[5, 6, 7, 8])],
+                &[
+                    ("first", 0x1000, &[1, 2, 3, 4]),
+                    ("second", second_addr, &[5, 6, 7, 8]),
+                ],
             );
             let target = fixture.bin(
                 "target.bin",
-                &[("first", 0x1000, &[0xAA; 4]), ("second", second_addr, &[0xBB; 4])],
+                &[
+                    ("first", 0x1000, &[0xAA; 4]),
+                    ("second", second_addr, &[0xBB; 4]),
+                ],
             );
             let hex = fixture.0.join("source.hex");
             let (_, _, segments, _, _) = read_bin_file(&source, false).unwrap();
             write_hex_file(&hex, &segments, false).unwrap();
 
             apply_hex_to_bin(&target, &hex, false).unwrap();
-            assert_eq!(segment_data(&target), vec![vec![1, 2, 3, 4], vec![5, 6, 7, 8]]);
+            assert_eq!(
+                segment_data(&target),
+                vec![vec![1, 2, 3, 4], vec![5, 6, 7, 8]]
+            );
         }
     }
 
@@ -1067,14 +1112,20 @@ mod tests {
         let fixture = Fixture::new();
         let bin = fixture.bin(
             "target.bin",
-            &[("first", 0x1010, &[0xAA; 16]), ("second", 0x1030, &[0xBB; 16])],
+            &[
+                ("first", 0x1010, &[0xAA; 16]),
+                ("second", 0x1030, &[0xBB; 16]),
+            ],
         );
         // The prefix and bytes between the two segments must stay out of the updates.
         let data: Vec<u8> = (0..64).collect();
         let hex = fixture.hex(vec![data_record(0x1000, &data)]);
 
         apply_hex_to_bin(&bin, &hex, false).unwrap();
-        assert_eq!(segment_data(&bin), vec![data[16..32].to_vec(), data[48..64].to_vec()]);
+        assert_eq!(
+            segment_data(&bin),
+            vec![data[16..32].to_vec(), data[48..64].to_vec()]
+        );
     }
 
     #[test]
@@ -1104,15 +1155,30 @@ mod tests {
         // Cover extending, contained, and equal-start overlaps, in both input orders.
         // Swapping the records must still report the same conflicting address.
         for (first, second, address) in [
-            (data_record(0x2000, &[1, 2, 3, 4]), data_record(0x2002, &[9, 4, 5, 6]), 0x2002),
-            (data_record(0x2000, &[1, 2, 3, 4]), data_record(0x2001, &[9]), 0x2001),
-            (data_record(0x2000, &[1, 2, 3, 4]), data_record(0x2000, &[1, 9, 3, 4]), 0x2001),
+            (
+                data_record(0x2000, &[1, 2, 3, 4]),
+                data_record(0x2002, &[9, 4, 5, 6]),
+                0x2002,
+            ),
+            (
+                data_record(0x2000, &[1, 2, 3, 4]),
+                data_record(0x2001, &[9]),
+                0x2001,
+            ),
+            (
+                data_record(0x2000, &[1, 2, 3, 4]),
+                data_record(0x2000, &[1, 9, 3, 4]),
+                0x2001,
+            ),
         ] {
             for reverse in [false, true] {
                 let fixture = Fixture::new();
                 let bin = fixture.bin(
                     "target.bin",
-                    &[("first", 0x1000, &[0xAA; 4]), ("second", 0x2000, &[0xBB; 4])],
+                    &[
+                        ("first", 0x1000, &[0xAA; 4]),
+                        ("second", 0x2000, &[0xBB; 4]),
+                    ],
                 );
                 let mut records = vec![first.clone(), second.clone()];
                 if reverse {
@@ -1193,7 +1259,10 @@ mod tests {
             let fixture = Fixture::new();
             let bin = fixture.bin(
                 "target.bin",
-                &[("first", 0x1000, &[0xAA; 4]), ("second", 0x2000, &[0xBB; 4])],
+                &[
+                    ("first", 0x1000, &[0xAA; 4]),
+                    ("second", 0x2000, &[0xBB; 4]),
+                ],
             );
             let file = std::fs::OpenOptions::new().write(true).open(&bin).unwrap();
             file.set_len(file.metadata().unwrap().len() - 2).unwrap();

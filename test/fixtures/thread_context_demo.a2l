@@ -66,12 +66,18 @@ ALIGNMENT_INT64 1
 
 /*-----------------------------------------------------------------------------------------*/
 
-/begin MEASUREMENT Main.span "Current span" UWORD conv.spans 0 0 0 9  ECU_ADDRESS 0x4 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Main.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x6 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Main.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.span "Current span" UWORD conv.spans 0 0 0 9  ECU_ADDRESS 0x400004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x400006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x400000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Main.span "Current span" UWORD conv.spans 0 0 0 8  ECU_ADDRESS 0x400004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Main.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x400006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Main.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x400000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT PollLatency.count "Number of samples" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x800018 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT PollLatency.overflow "Number of samples beyond the last bin" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x80001C ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT PollLatency.max_ns "Largest sample" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x800020 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT PollLatency.mean_ns "Mean of all samples" FLOAT64_IEEE NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x800028 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT PollLatency.bin_width_ns "Width of a bin" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x80000C ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin CHARACTERISTIC PollLatency.bins "Bin counters, bin i counts samples in [i*bin_width_ns, (i+1)*bin_width_ns[" VAL_BLK 0x800000 U32 0 NO_COMPU_METHOD 0 4.29497e+09 MATRIX_DIM 256 1 ECU_ADDRESS_EXTENSION 4 /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end CHARACTERISTIC
+/begin MEASUREMENT SigGen0.span "Current span" UWORD conv.spans 0 0 0 8  ECU_ADDRESS 0xC00004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0xC00006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xC00000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
 
 /begin TYPEDEF_STRUCTURE SignalParametersT "A2L typedef for SignalParametersT" 0x38
   /begin STRUCTURE_COMPONENT signal_type C_signal_type 0x34 /end STRUCTURE_COMPONENT
@@ -84,95 +90,98 @@ ALIGNMENT_INT64 1
   /begin STRUCTURE_COMPONENT sample_time_us C_sample_time_us 0x30 /end STRUCTURE_COMPONENT
 /end TYPEDEF_STRUCTURE
 
-/begin INSTANCE SigGen1 "Signal parameters for the signal generator" SignalParametersT 0x80010000 /end INSTANCE
-/begin MEASUREMENT SigGen2.span "Current span" UWORD conv.spans 0 0 0 9  ECU_ADDRESS 0x800004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen2.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x800006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen2.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x800000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin INSTANCE SigGen2 "Signal parameters for the signal generator" SignalParametersT 0x80020000 /end INSTANCE
+/begin INSTANCE SigGen0 "Signal parameters for the signal generator" SignalParametersT 0x80010000 /end INSTANCE
+/begin MEASUREMENT SigGen1.span "Current span" UWORD conv.spans 0 0 0 8  ECU_ADDRESS 0x1000004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x1000006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1000000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin INSTANCE SigGen1 "Signal parameters for the signal generator" SignalParametersT 0x80020000 /end INSTANCE
 
-/begin TYPEDEF_STRUCTURE MainloopParametersT "Typedef for MainloopParametersT" 0x4
+/begin TYPEDEF_STRUCTURE MainloopParametersT "Typedef for MainloopParametersT" 0x10
+  /begin STRUCTURE_COMPONENT histogram_period_us C_histogram_period_us 0x8 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT histogram_accumulate C_histogram_accumulate 0xC /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT queue_wake_level C_queue_wake_level 0x4 /end STRUCTURE_COMPONENT
   /begin STRUCTURE_COMPONENT idle_sleep_us C_idle_sleep_us 0x0 /end STRUCTURE_COMPONENT
 /end TYPEDEF_STRUCTURE
 
 /begin INSTANCE Mainloop "Main loop parameters" MainloopParametersT 0x80030000 /end INSTANCE
-/begin MEASUREMENT SigGen2.clipped "Clip function clipped input" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0xC00000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen2.value_ "Signal generator output" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x1000000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen2.time_us "Time stamp of the sample, clockGetMonotonicUs()" A_UINT64 NO_COMPU_METHOD 0 0 0 1e+18  ECU_ADDRESS 0x1000000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen2.queue_level "Number of unread samples in the output queue after the push" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1000000 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen2.overflows_ "Number of samples dropped because the output queue was full" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1000000 ECU_ADDRESS_EXTENSION 6 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x4 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.clipped "Clip function clipped input" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x1400000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x5 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.value_ "Signal generator output" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.time_us "Time stamp of the sample, clockGetMonotonicUs()" A_UINT64 NO_COMPU_METHOD 0 0 0 1e+18  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.queue_level "Number of unread samples in the output queue after the push" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT SigGen1.overflows_ "Number of samples dropped because the output queue was full" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 6 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.span "Current span" UWORD conv.spans 0 0 0 9  ECU_ADDRESS 0x1C00004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x7 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x1C00006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x7 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1C00000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x7 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.link_context "Context of the linked producer span" UWORD conv.contexts 0 0 0 8  ECU_ADDRESS 0x2000008 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.link_span "Linked producer span" UWORD conv.spans 0 0 0 9  ECU_ADDRESS 0x200000A ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.link_time "Timestamp of the capture of the link in the producer span, in DAQ timestamp ticks" A_UINT64 NO_COMPU_METHOD 0 0 0 1.84467e+19  ECU_ADDRESS 0x2000000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.polled "Value polled by another thread" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x2400000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x9 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.value1 "Sample value of signal generator 1" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x2800000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xA /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.latency1 "Sample latency of signal generator 1" ULONG NO_COMPU_METHOD 0 0 0 100000  ECU_ADDRESS 0x2800000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xA /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.dropped1 "Samples of signal generator 1 dropped before this sample" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x2800000 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xA /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.value2 "Sample value of signal generator 2" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x2C00000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xB /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.latency2 "Sample latency of signal generator 2" ULONG NO_COMPU_METHOD 0 0 0 100000  ECU_ADDRESS 0x2C00000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xB /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.dropped2 "Samples of signal generator 2 dropped before this sample" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x2C00000 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xB /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.channel1 "Latest value of signal generator 1" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x3000000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xC /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT Mainloop.channel2 "Latest value of signal generator 2" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x3000000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xC /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.clipped "Clip function clipped input" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x1400000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x5 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.value_ "Signal generator output" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.time_us "Time stamp of the sample, clockGetMonotonicUs()" A_UINT64 NO_COMPU_METHOD 0 0 0 1e+18  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.queue_level "Number of unread samples in the shared queue after the push" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen0.overflows_ "Number of samples dropped because the shared queue was full" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x1800000 ECU_ADDRESS_EXTENSION 6 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x6 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.clipped "Clip function clipped input" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x1C00000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x7 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.value_ "Signal generator output" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x2000000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.time_us "Time stamp of the sample, clockGetMonotonicUs()" A_UINT64 NO_COMPU_METHOD 0 0 0 1e+18  ECU_ADDRESS 0x2000000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.queue_level "Number of unread samples in the shared queue after the push" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x2000000 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT SigGen1.overflows_ "Number of samples dropped because the shared queue was full" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x2000000 ECU_ADDRESS_EXTENSION 6 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x8 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.span "Current span" UWORD conv.spans 0 0 0 8  ECU_ADDRESS 0x2400004 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x9 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.level "Current span nesting level" UWORD NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x2400006 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x9 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.span_dt "Duration of the span that ended" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x2400000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "ns" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x9 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.link_context "Context of the linked producer span" UWORD conv.contexts 0 0 0 8  ECU_ADDRESS 0x2800008 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xA /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.link_span "Linked producer span" UWORD conv.spans 0 0 0 8  ECU_ADDRESS 0x280000A ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xA /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.link_time "Timestamp of the capture of the link in the producer span, in DAQ timestamp ticks" A_UINT64 NO_COMPU_METHOD 0 0 0 1.84467e+19  ECU_ADDRESS 0x2800000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xA /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.index "Index of the signal generator which calculated the polled sample" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x2C00000 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xB /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.polled "Value polled by another thread" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x2C00000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xB /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT Mainloop.latency "Poll latency of the sample" ULONG NO_COMPU_METHOD 0 0 0 100000  ECU_ADDRESS 0x2C00000 ECU_ADDRESS_EXTENSION 5 PHYS_UNIT "us" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xB /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT channel_sum "Sum of all channels" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -200 200  ECU_ADDRESS 0x3000000 ECU_ADDRESS_EXTENSION 3 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xC /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT channel_avg "Average of all channels" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100  ECU_ADDRESS 0x3000000 ECU_ADDRESS_EXTENSION 4 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xC /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT channel "Latest value of each signal generator" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -100 100 MATRIX_DIM 2  ECU_ADDRESS 0x3000000 ECU_ADDRESS_EXTENSION 5 PHYS_UNIT "Volt" READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xC /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT queue_wake "Main loop cycle was started by the sample queue level" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x3000000 ECU_ADDRESS_EXTENSION 6 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0xC /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
 
 /* Typedefs */
-/begin TYPEDEF_CHARACTERISTIC C_signal_type "Signal type" VALUE U8 0 conv.signal_type_enum 0 3 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_signal_type "Signal type" VALUE U8 0 conv.signal_type_enum 0 5 /end TYPEDEF_CHARACTERISTIC
 /begin TYPEDEF_CHARACTERISTIC C_ampl "Amplitude" VALUE F64 0 NO_COMPU_METHOD 0 100 PHYS_UNIT "Volt" /end TYPEDEF_CHARACTERISTIC
 /begin TYPEDEF_CHARACTERISTIC C_phase "Phase" VALUE F64 0 NO_COMPU_METHOD 0 6.28319 /end TYPEDEF_CHARACTERISTIC
 /begin TYPEDEF_CHARACTERISTIC C_offset "Offset" VALUE F64 0 NO_COMPU_METHOD -100 100 PHYS_UNIT "Volt" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_period "Period" VALUE F64 0 NO_COMPU_METHOD 0.01 10 PHYS_UNIT "s" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_period "Period" VALUE F64 0 NO_COMPU_METHOD 0.001 10 PHYS_UNIT "s" /end TYPEDEF_CHARACTERISTIC
 /begin TYPEDEF_CHARACTERISTIC C_clip_min "Lower output limit" VALUE F64 0 NO_COMPU_METHOD -100 100 PHYS_UNIT "Volt" /end TYPEDEF_CHARACTERISTIC
 /begin TYPEDEF_CHARACTERISTIC C_clip_max "Upper output limit" VALUE F64 0 NO_COMPU_METHOD -100 100 PHYS_UNIT "Volt" /end TYPEDEF_CHARACTERISTIC
 /begin TYPEDEF_CHARACTERISTIC C_sample_time_us "Delay time in us" VALUE U32 0 NO_COMPU_METHOD 0 100000 PHYS_UNIT "us" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_idle_sleep_us "Main loop sleep time when there are no samples" VALUE U32 0 NO_COMPU_METHOD 0 100000 PHYS_UNIT "us" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_histogram_period_us "Publish period of the poll latency histogram, 0 = every cycle" VALUE U32 0 NO_COMPU_METHOD 0 1e+07 PHYS_UNIT "us" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_histogram_accumulate "1 = histogram accumulates, 0 = reset after each publish" VALUE U8 0 NO_COMPU_METHOD 0 1 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_queue_wake_level "Sample queue level which wakes up the main loop, 0 = off" VALUE U32 0 NO_COMPU_METHOD 0 64 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_idle_sleep_us "Maximum main loop sleep time when there are no samples" VALUE U32 0 NO_COMPU_METHOD 0 100000 PHYS_UNIT "us" /end TYPEDEF_CHARACTERISTIC
 
 /* Groups */
 /begin GROUP Main.spans "Measurement event group"  /begin REF_MEASUREMENT Main.span Main.level Main.span_dt /end REF_MEASUREMENT /end GROUP
+/begin GROUP PollLatency "Measurement event group"  /begin REF_MEASUREMENT PollLatency.count PollLatency.overflow PollLatency.max_ns PollLatency.mean_ns PollLatency.bin_width_ns PollLatency.bins /end REF_MEASUREMENT /end GROUP
+/begin GROUP SigGen0 "Calibration Segment" ROOT /begin REF_CHARACTERISTIC /end REF_CHARACTERISTIC /end GROUP
+/begin GROUP SigGen0.spans "Measurement event group"  /begin REF_MEASUREMENT SigGen0.span SigGen0.level SigGen0.span_dt /end REF_MEASUREMENT /end GROUP
+/begin GROUP SigGen0 "Calibration Segment" ROOT /begin REF_CHARACTERISTIC SigGen0 /end REF_CHARACTERISTIC /end GROUP
 /begin GROUP SigGen1 "Calibration Segment" ROOT /begin REF_CHARACTERISTIC /end REF_CHARACTERISTIC /end GROUP
 /begin GROUP SigGen1.spans "Measurement event group"  /begin REF_MEASUREMENT SigGen1.span SigGen1.level SigGen1.span_dt /end REF_MEASUREMENT /end GROUP
 /begin GROUP SigGen1 "Calibration Segment" ROOT /begin REF_CHARACTERISTIC SigGen1 /end REF_CHARACTERISTIC /end GROUP
-/begin GROUP SigGen2 "Calibration Segment" ROOT /begin REF_CHARACTERISTIC /end REF_CHARACTERISTIC /end GROUP
-/begin GROUP SigGen2.spans "Measurement event group"  /begin REF_MEASUREMENT SigGen2.span SigGen2.level SigGen2.span_dt /end REF_MEASUREMENT /end GROUP
-/begin GROUP SigGen2 "Calibration Segment" ROOT /begin REF_CHARACTERISTIC SigGen2 /end REF_CHARACTERISTIC /end GROUP
 /begin GROUP Mainloop "Calibration Segment" ROOT /begin REF_CHARACTERISTIC Mainloop /end REF_CHARACTERISTIC /end GROUP
-/begin GROUP SigGen2.clip "Measurement event group"  /begin REF_MEASUREMENT SigGen2.clipped /end REF_MEASUREMENT /end GROUP
-/begin GROUP SigGen2.siggen "Measurement event group"  /begin REF_MEASUREMENT SigGen2.value_ SigGen2.time_us SigGen2.queue_level SigGen2.overflows_ /end REF_MEASUREMENT /end GROUP
+/begin GROUP SigGen0.clip "Measurement event group"  /begin REF_MEASUREMENT SigGen0.clipped /end REF_MEASUREMENT /end GROUP
+/begin GROUP SigGen0.siggen "Measurement event group"  /begin REF_MEASUREMENT SigGen0.value_ SigGen0.time_us SigGen0.queue_level SigGen0.overflows_ /end REF_MEASUREMENT /end GROUP
 /begin GROUP SigGen1.clip "Measurement event group"  /begin REF_MEASUREMENT SigGen1.clipped /end REF_MEASUREMENT /end GROUP
 /begin GROUP SigGen1.siggen "Measurement event group"  /begin REF_MEASUREMENT SigGen1.value_ SigGen1.time_us SigGen1.queue_level SigGen1.overflows_ /end REF_MEASUREMENT /end GROUP
 /begin GROUP Mainloop.spans "Measurement event group"  /begin REF_MEASUREMENT Mainloop.span Mainloop.level Mainloop.span_dt /end REF_MEASUREMENT /end GROUP
 /begin GROUP Mainloop.links "Measurement event group"  /begin REF_MEASUREMENT Mainloop.link_context Mainloop.link_span Mainloop.link_time /end REF_MEASUREMENT /end GROUP
-/begin GROUP Mainloop.poll "Measurement event group"  /begin REF_MEASUREMENT Mainloop.polled /end REF_MEASUREMENT /end GROUP
-/begin GROUP Mainloop.sample1 "Measurement event group"  /begin REF_MEASUREMENT Mainloop.value1 Mainloop.latency1 Mainloop.dropped1 /end REF_MEASUREMENT /end GROUP
-/begin GROUP Mainloop.sample2 "Measurement event group"  /begin REF_MEASUREMENT Mainloop.value2 Mainloop.latency2 Mainloop.dropped2 /end REF_MEASUREMENT /end GROUP
-/begin GROUP Mainloop.mainloop "Measurement event group"  /begin REF_MEASUREMENT Mainloop.channel1 Mainloop.channel2 /end REF_MEASUREMENT /end GROUP
+/begin GROUP Mainloop.poll "Measurement event group"  /begin REF_MEASUREMENT Mainloop.index Mainloop.polled Mainloop.latency /end REF_MEASUREMENT /end GROUP
+/begin GROUP mainloop "Measurement event group"  /begin REF_MEASUREMENT channel_sum channel_avg channel queue_wake /end REF_MEASUREMENT /end GROUP
 
 /* Conversions */
 /begin COMPU_METHOD conv.signal_type_enum "" TAB_VERB "%.0 " "" COMPU_TAB_REF conv.signal_type_enum.table /end COMPU_METHOD
-/begin COMPU_VTAB conv.signal_type_enum.table "" TAB_VERB 4 0 "SINE" 1 "SQUARE" 2 "TRIANGLE" 3 "SAWTOOTH" /end COMPU_VTAB
+/begin COMPU_VTAB conv.signal_type_enum.table "" TAB_VERB 6 0 "SINE" 1 "SQUARE" 2 "TRIANGLE" 3 "SAWTOOTH" 4 "UNIFORM_NOISE" 5 "GAUSSIAN_NOISE" /end COMPU_VTAB
 
 /*-----------------------------------------------------------------------------------------*/
 
 
-/begin GROUP Events "Events" ROOT /begin SUB_GROUP Main.spans SigGen1.spans SigGen2.spans SigGen2.clip SigGen2.siggen SigGen1.clip SigGen1.siggen Mainloop.spans Mainloop.links Mainloop.poll Mainloop.sample1 Mainloop.sample2 Mainloop.mainloop /end SUB_GROUP /end GROUP
+/begin GROUP Events "Events" ROOT /begin SUB_GROUP Main.spans PollLatency SigGen0.spans SigGen1.spans SigGen0.clip SigGen0.siggen SigGen1.clip SigGen1.siggen Mainloop.spans Mainloop.links Mainloop.poll mainloop /end SUB_GROUP /end GROUP
 
 /begin COMPU_METHOD conv.contexts "" TAB_VERB "%.0 " "" COMPU_TAB_REF conv.contexts.table /end COMPU_METHOD
 /begin COMPU_VTAB conv.contexts.table "" TAB_VERB 5
- 0 "none" 1 "Main" 2 "SigGen1" 3 "SigGen2" 4 "Mainloop"
+ 0 "none" 1 "Main" 2 "SigGen0" 3 "SigGen1" 4 "Mainloop"
 /end COMPU_VTAB
 
 /begin COMPU_METHOD conv.spans "" TAB_VERB "%.0 " "" COMPU_TAB_REF conv.spans.table /end COMPU_METHOD
-/begin COMPU_VTAB conv.spans.table "" TAB_VERB 10
- 0 "none" 1 "initialize" 2 "poll_loop" 3 "get_channel1" 4 "get_channel2" 5 "analyze" 6 "clip" 7 "poll" 8 "task" 9 "calc"
+/begin COMPU_VTAB conv.spans.table "" TAB_VERB 9
+ 0 "none" 1 "initialize" 2 "poll_loop" 3 "analyze" 4 "publish_histogram" 5 "poll" 6 "clip" 7 "task" 8 "calc"
 /end COMPU_VTAB
 
 /begin MOD_PAR ""
-EPK "V101" ADDR_EPK 0x80000000
+EPK "V2.5.29" ADDR_EPK 0x80000000
 /begin MEMORY_SEGMENT epk "" DATA FLASH INTERN 0x80000000 32 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 0 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
@@ -182,7 +191,7 @@ EPK "V101" ADDR_EPK 0x80000000
   /end SEGMENT
 /end IF_DATA
 /end MEMORY_SEGMENT
-/begin MEMORY_SEGMENT SigGen1 "" DATA FLASH INTERN 0x80010000 56 -1 -1 -1 -1 -1
+/begin MEMORY_SEGMENT SigGen0 "" DATA FLASH INTERN 0x80010000 56 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 1 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
   /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
@@ -191,7 +200,7 @@ EPK "V101" ADDR_EPK 0x80000000
   /end SEGMENT
 /end IF_DATA
 /end MEMORY_SEGMENT
-/begin MEMORY_SEGMENT SigGen2 "" DATA FLASH INTERN 0x80020000 56 -1 -1 -1 -1 -1
+/begin MEMORY_SEGMENT SigGen1 "" DATA FLASH INTERN 0x80020000 56 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 2 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
   /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
@@ -200,7 +209,7 @@ EPK "V101" ADDR_EPK 0x80000000
   /end SEGMENT
 /end IF_DATA
 /end MEMORY_SEGMENT
-/begin MEMORY_SEGMENT Mainloop "" DATA FLASH INTERN 0x80030000 4 -1 -1 -1 -1 -1
+/begin MEMORY_SEGMENT Mainloop "" DATA FLASH INTERN 0x80030000 16 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 3 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
   /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
@@ -214,7 +223,7 @@ EPK "V101" ADDR_EPK 0x80000000
 
 /begin IF_DATA XCP
 /begin PROTOCOL_LAYER
- 0x104 1000 2000 0 0 0 0 0 248 1024 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
+ 0x104 1000 2000 0 0 0 0 0 248 1464 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
 OPTIONAL_CMD GET_COMM_MODE_INFO
 OPTIONAL_CMD GET_ID
 OPTIONAL_CMD SET_REQUEST
@@ -254,19 +263,19 @@ OPTIONAL_LEVEL1_CMD GET_VERSION
 /begin DAQ
 DYNAMIC 0 13 0 OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE IDENTIFICATION_FIELD_TYPE_RELATIVE_BYTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xF8 OVERLOAD_INDICATION_PID
 /begin TIMESTAMP_SUPPORTED 0x1 SIZE_DWORD UNIT_1NS TIMESTAMP_FIXED /end TIMESTAMP_SUPPORTED
-/begin EVENT "Main.spans" "spans" 0x0 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "SigGen1.spans" "spans" 0x1 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "SigGen2.spans" "spans" 0x2 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "SigGen2.clip" "clip" 0x3 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "SigGen2.siggen" "siggen" 0x4 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "SigGen1.clip" "clip" 0x5 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "SigGen1.siggen" "siggen" 0x6 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "Mainloop.spans" "spans" 0x7 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "Mainloop.links" "links" 0x8 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "Mainloop.poll" "poll" 0x9 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "Mainloop.sample1" "sample1" 0xA DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "Mainloop.sample2" "sample2" 0xB DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "Mainloop.mainloop" "mainloop" 0xC DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "async" "async" 0x0 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "Main.spans" "spans" 0x1 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "PollLatency" "PollLate" 0x2 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "SigGen0.spans" "spans" 0x3 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "SigGen1.spans" "spans" 0x4 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "SigGen0.clip" "clip" 0x5 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "SigGen0.siggen" "siggen" 0x6 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "SigGen1.clip" "clip" 0x7 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "SigGen1.siggen" "siggen" 0x8 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "Mainloop.spans" "spans" 0x9 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "Mainloop.links" "links" 0xA DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "Mainloop.poll" "poll" 0xB DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "mainloop" "mainloop" 0xC DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
 /end DAQ
 /end IF_DATA
 

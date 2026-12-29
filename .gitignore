@@ -14,30 +14,31 @@ CANape.aml
 CANapeTmpMea.ini
 RecycleBin.ini
 
-
-# Examples .a2l, *.elf and .bin files
+# Root .a2l, *.toml 
+# All *.elf (keep the fixtures) and .bin files
 /*.a2l
+/*.toml
 *.elf
-!/tools/xcpclient/fixtures/*.elf
 *.bin
-
-# multi_thread_demo output image
-/mandelbrot.png
+!/tools/xcpclient/fixtures/*.elf
 
 # Temporary files
-test_bintool
 *.bak
 *.log
 *.pcap
-*.mcap
 
 # Other
-TODO.md
 .vscode
 .claude
 .DS_Store
 /ptptool.obs
 /shm_*.sh
 wlan.h
-/test.txt
+*.idx
+*.mcap
+
+/mandelbrot.png
 /trace.json
+
+/TODO.md
+/REVIEW_V2.5.0.md

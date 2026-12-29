@@ -32,7 +32,7 @@
 |       socketGetMAC, socketSetTimeout,
 |       socketJoin, socketRecvFrom, socketSendTo
 |     + OPTION_ENABLE_TCP:
-|       socketListen, socketAccept, socketRecv, socketSend
+|       socketListen, socketWaitReadable, socketAccept, socketRecv, socketSend
 |     + !_FREE_RTOS (scatter-gather via sendmsg):
 |       socketSendToV, socketSendV
 |     + OPTION_ENABLE_GET_LOCAL_ADDR:
@@ -49,7 +49,7 @@
 |       socketOpen, socketBind, socketShutdown, socketClose,
 |       socketSetTimeout, socketJoin, socketRecvFrom, socketSendTo
 |     + OPTION_ENABLE_TCP:
-|       socketListen, socketAccept, socketRecv, socketSend
+|       socketListen, socketWaitReadable, socketAccept, socketRecv, socketSend
 |     + OPTION_ENABLE_GET_LOCAL_ADDR:
 |       socketGetLocalAddr
 |     No scatter-gather I/O (sendmsg not available on Windows).
@@ -268,6 +268,10 @@ bool socketJoin(SOCKET_HANDLE socket, const uint8_t *maddr, const uint8_t *ifadd
 // Start listening for incoming TCP connections
 // Returns true on success
 bool socketListen(SOCKET_HANDLE socket);
+
+// Wait at most timeoutMs until a socket is readable; on a listening TCP socket this means a connection is pending
+// Returns 1 = readable, 0 = timeout or interrupted by a signal, -1 = error
+int socketWaitReadable(SOCKET_HANDLE socket, uint32_t timeoutMs);
 
 // Accept an incoming TCP connection (blocking)
 // addr: filled with the remote IPv4 address (network byte order) if non-NULL

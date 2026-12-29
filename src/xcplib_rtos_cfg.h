@@ -129,12 +129,15 @@
 // Adjust OPTION_DAQ_MEM_SIZE and OPTION_DAQ_EVENT_COUNT to your application
 // In maximum fragmentation, each measurement value needs 6 bytes DAQ list memory
 #undef OPTION_DAQ_MEM_SIZE
-#define OPTION_DAQ_MEM_SIZE (512 * 6) // 4 KB for XCP DAQ tables
+#define OPTION_DAQ_MEM_SIZE (512 * 6) // 3 KB for XCP DAQ tables
 #undef OPTION_DAQ_EVENT_COUNT
 #define OPTION_DAQ_EVENT_COUNT 16
 
 // Contexts and spans are supported in the default and the shm configuration only
 #undef OPTION_DAQ_CONTEXT_LIST
+
+// VLSD DAQ lists are supported in the default configuration only
+#undef OPTION_DAQ_VLSD
 
 // OPTION_QUEUE_32 is MANDATORY on 32-bit Cortex-M4:
 // The 64-bit lockless queue variants use 64-bit atomics

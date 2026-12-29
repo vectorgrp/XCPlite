@@ -19,36 +19,9 @@ ALIGNMENT_INT64 1
 /end MOD_COMMON
 
 
+/begin COMPU_METHOD conv.bool "" TAB_VERB "%.0" "" COMPU_TAB_REF conv.bool.table /end COMPU_METHOD
+/begin COMPU_VTAB conv.bool.table "" TAB_VERB 2 0 "false" 1 "true" /end COMPU_VTAB
 
-/begin TYPEDEF_STRUCTURE ParametersT "Typedef for ParametersT" 0x50
-  /begin STRUCTURE_COMPONENT max_points C_max_points 0x0 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT boundary C_boundary 0x8 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT gravity C_gravity 0x40 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT max_radius C_max_radius 0x18 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT min_radius C_min_radius 0x10 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT min_velocity C_min_velocity 0x20 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT max_velocity C_max_velocity 0x28 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT ttl_min C_ttl_min 0x30 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT ttl_max C_ttl_max 0x38 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT cycle_time_us C_cycle_time_us 0x48 /end STRUCTURE_COMPONENT
-/end TYPEDEF_STRUCTURE
-
-
-/begin TYPEDEF_STRUCTURE Point "Typedef for Point" 0x20
-  /begin STRUCTURE_COMPONENT x M_x 0x0 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT y M_y 0x4 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT z M_z 0x8 /end STRUCTURE_COMPONENT
-  /begin STRUCTURE_COMPONENT r M_r 0xC /end STRUCTURE_COMPONENT
-/end TYPEDEF_STRUCTURE
-
-/begin INSTANCE Parameters "Point cloud simulation parameters" ParametersT 0x80010000 /end INSTANCE
-/begin MEASUREMENT count_ "Current point count" UWORD NO_COMPU_METHOD 0 0 0 65535  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT real_time_ "Current real time in ns" A_UINT64 NO_COMPU_METHOD 0 0 0 1e+12  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 4 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT boundary_ "Current boundary box size in meters" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT step_counter_ "Step counter" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 6 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin INSTANCE points_ "Points in the cloud" Point 0x0 ECU_ADDRESS_EXTENSION 7 MATRIX_DIM 1000 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end INSTANCE
-
-/* Typedefs */
 /begin RECORD_LAYOUT U8 FNC_VALUES 1 UBYTE ROW_DIR DIRECT /end RECORD_LAYOUT
 /begin RECORD_LAYOUT A_U8 AXIS_PTS_X 1 UBYTE INDEX_INCR DIRECT /end RECORD_LAYOUT
 /begin TYPEDEF_MEASUREMENT M_U8 "" UBYTE NO_COMPU_METHOD 0 0 0 255 /end TYPEDEF_MEASUREMENT
@@ -90,48 +63,164 @@ ALIGNMENT_INT64 1
 /begin TYPEDEF_MEASUREMENT M_F64 "" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12 /end TYPEDEF_MEASUREMENT
 /begin TYPEDEF_CHARACTERISTIC C_F64 "" VALUE F64 0 NO_COMPU_METHOD -1e+12 1e+12 /end TYPEDEF_CHARACTERISTIC
 
-/begin TYPEDEF_CHARACTERISTIC C_max_points "Maximum number of points in the cloud" VALUE U32 0 NO_COMPU_METHOD 1 1000 PHYS_UNIT "points" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_boundary "boundary_ box size in meters" VALUE F64 0 NO_COMPU_METHOD 0.1 100 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_gravity "Gravity in meters per second squared" VALUE F64 0 NO_COMPU_METHOD 0 1000 PHYS_UNIT "m/s²" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_max_radius "Maximum point radius in meters" VALUE F64 0 NO_COMPU_METHOD 0.01 1 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_min_radius "Minimum point radius in meters" VALUE F64 0 NO_COMPU_METHOD 0.01 1 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_min_velocity "Minimum point velocity in meters per second" VALUE F64 0 NO_COMPU_METHOD 0.001 10 PHYS_UNIT "m/s" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_max_velocity "Maximum point velocity in meters per second" VALUE F64 0 NO_COMPU_METHOD 0.001 10 PHYS_UNIT "m/s" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_ttl_min "Minimum time to live for points in seconds" VALUE F64 0 NO_COMPU_METHOD 0.1 60 PHYS_UNIT "s" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_ttl_max "Maximum time to live for points in seconds" VALUE F64 0 NO_COMPU_METHOD 0.1 60 PHYS_UNIT "s" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_CHARACTERISTIC C_cycle_time_us "Cycle time of a simulation step in microseconds" VALUE U32 0 NO_COMPU_METHOD 0 1e+06 PHYS_UNIT "us" /end TYPEDEF_CHARACTERISTIC
-/begin TYPEDEF_MEASUREMENT M_x "X coordinate of the point" FLOAT32_IEEE NO_COMPU_METHOD 0 0 0 0 /end TYPEDEF_MEASUREMENT
-/begin TYPEDEF_MEASUREMENT M_y "Y coordinate of the point" FLOAT32_IEEE NO_COMPU_METHOD 0 0 0 0 /end TYPEDEF_MEASUREMENT
-/begin TYPEDEF_MEASUREMENT M_z "Z coordinate of the point" FLOAT32_IEEE NO_COMPU_METHOD 0 0 0 0 /end TYPEDEF_MEASUREMENT
-/begin TYPEDEF_MEASUREMENT M_r "Radius of the point" FLOAT32_IEEE NO_COMPU_METHOD 0 0 0 0 /end TYPEDEF_MEASUREMENT
+
+/*-----------------------------------------------------------------------------------------*/
+
+
+/begin TYPEDEF_STRUCTURE Point "A point of the point cloud" 0x10
+  /begin STRUCTURE_COMPONENT x M_x 0x0 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT y M_y 0x4 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT z M_z 0x8 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT intensity M_intensity 0xC /end STRUCTURE_COMPONENT
+/end TYPEDEF_STRUCTURE
+
+
+/begin TYPEDEF_STRUCTURE LidarSimParamsT "Parameters of the lidar simulation" 0x48
+  /begin STRUCTURE_COMPONENT rings C_rings 0x0 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT columns C_columns 0x2 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT rotation_rate C_rotation_rate 0x8 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT fov_up C_fov_up 0x10 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT fov_down C_fov_down 0x18 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT min_range C_min_range 0x20 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT max_range C_max_range 0x28 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT range_noise C_range_noise 0x30 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT sensor_height C_sensor_height 0x38 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT object_speed C_object_speed 0x40 /end STRUCTURE_COMPONENT
+/end TYPEDEF_STRUCTURE
+
+/begin INSTANCE LidarSimParams "Parameters of the lidar simulation" LidarSimParamsT 0x80010000 /end INSTANCE
+
+/begin TYPEDEF_STRUCTURE BouncingSimParamsT "Parameters of the bouncing particle simulation" 0x58
+  /begin STRUCTURE_COMPONENT max_points C_max_points 0x0 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT boundary C_boundary 0x8 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT min_radius C_min_radius 0x10 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT max_radius C_max_radius 0x18 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT min_velocity C_min_velocity 0x20 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT max_velocity C_max_velocity 0x28 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT ttl_min C_ttl_min 0x30 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT ttl_max C_ttl_max 0x38 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT gravity C_gravity 0x40 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT cycle_time_us C_cycle_time_us 0x48 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT frame_rate C_frame_rate 0x50 /end STRUCTURE_COMPONENT
+/end TYPEDEF_STRUCTURE
+
+/begin INSTANCE BouncingSimParams "Parameters of the bouncing particle simulation" BouncingSimParamsT 0x80020000 /end INSTANCE
+
+/begin TYPEDEF_STRUCTURE RplidarParamsT "Parameters of the RPLIDAR scanner" 0x28
+  /begin STRUCTURE_COMPONENT motor_pwm C_motor_pwm 0x0 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT scan_mode C_scan_mode 0x2 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT min_quality C_min_quality 0x3 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT min_range C_min_range 0x8 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT max_range C_max_range 0x10 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT yaw_offset C_yaw_offset 0x18 /end STRUCTURE_COMPONENT
+  /begin STRUCTURE_COMPONENT height C_height 0x20 /end STRUCTURE_COMPONENT
+/end TYPEDEF_STRUCTURE
+
+/begin INSTANCE RplidarParams "Parameters of the RPLIDAR scanner" RplidarParamsT 0x80030000 /end INSTANCE
+/begin MEASUREMENT point_count "Number of points in the point cloud" UWORD NO_COMPU_METHOD 0 0 0 65535  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 3 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin INSTANCE points "Points of the point cloud, fixed size" Point 0x0 ECU_ADDRESS_EXTENSION 4 MATRIX_DIM 1024 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end INSTANCE
+/begin MEASUREMENT foxglove_point_cloud.length "VLSD length" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x0 ECU_ADDRESS_EXTENSION 5 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin BLOB foxglove_point_cloud "Point cloud as foxglove::PointCloud, variable length" 0x4 262400 ECU_ADDRESS_EXTENSION 5
+  /begin ANNOTATION ANNOTATION_LABEL "ObjectDescription" ANNOTATION_ORIGIN "application/dds"
+    /begin ANNOTATION_TEXT
+      "<DynamicObject>"
+      "<RootType>foxglove::PointCloud</RootType>"
+      "</DynamicObject>"
+      "module foxglove {"
+      "  struct Time { unsigned long sec; unsigned long nsec; };"
+      "  enum NumericType { UNKNOWN, UINT8, INT8, UINT16, INT16, UINT32, INT32, FLOAT32, FLOAT64, FLOAT16 };"
+      "  struct PackedElementField { string name; unsigned long offset; NumericType type; };"
+      "  struct Vector3 { double x; double y; double z; };"
+      "  struct Quaternion { double x; double y; double z; double w; };"
+      "  struct Pose { Vector3 position; Quaternion orientation; };"
+      "  struct PointCloud { Time timestamp; string frame_id; Pose pose; unsigned long point_stride; sequence<PackedElementField> fields; sequence<octet> data; };"
+      "};"
+    /end ANNOTATION_TEXT
+  /end ANNOTATION
+  /begin ANNOTATION ANNOTATION_LABEL "IsVlsd" ANNOTATION_ORIGIN "" /begin ANNOTATION_TEXT "true" /end ANNOTATION_TEXT /end ANNOTATION
+  /begin ANNOTATION ANNOTATION_LABEL "MaxBufferNeeded" ANNOTATION_ORIGIN "" /begin ANNOTATION_TEXT "262400" /end ANNOTATION_TEXT /end ANNOTATION
+  /begin ANNOTATION ANNOTATION_LABEL "VlsdLength" ANNOTATION_ORIGIN "" /begin ANNOTATION_TEXT "foxglove_point_cloud.length" /end ANNOTATION_TEXT /end ANNOTATION
+ /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end BLOB
+
+/* Typedefs */
+/begin TYPEDEF_MEASUREMENT M_x "X coordinate" FLOAT32_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12 PHYS_UNIT "m" /end TYPEDEF_MEASUREMENT
+/begin TYPEDEF_MEASUREMENT M_y "Y coordinate" FLOAT32_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12 PHYS_UNIT "m" /end TYPEDEF_MEASUREMENT
+/begin TYPEDEF_MEASUREMENT M_z "Z coordinate" FLOAT32_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12 PHYS_UNIT "m" /end TYPEDEF_MEASUREMENT
+/begin TYPEDEF_MEASUREMENT M_intensity "Intensity, depends on the source" FLOAT32_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12 /end TYPEDEF_MEASUREMENT
+/begin TYPEDEF_CHARACTERISTIC C_rings "Number of laser rings, 1 = 2D scanner" VALUE U16 0 NO_COMPU_METHOD 1 64 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_columns "Measurements per ring and revolution" VALUE U16 0 NO_COMPU_METHOD 16 4096 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_rotation_rate "Revolutions per second" VALUE F64 0 NO_COMPU_METHOD 1 50 PHYS_UNIT "Hz" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_fov_up "Elevation of the upper ring" VALUE F64 0 NO_COMPU_METHOD -90 90 PHYS_UNIT "deg" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_fov_down "Elevation of the lower ring" VALUE F64 0 NO_COMPU_METHOD -90 90 PHYS_UNIT "deg" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_min_range "Minimum range" VALUE F64 0 NO_COMPU_METHOD 0 10 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_max_range "Maximum range" VALUE F64 0 NO_COMPU_METHOD 1 200 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_range_noise "Standard deviation of the range noise" VALUE F64 0 NO_COMPU_METHOD 0 1 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_sensor_height "Height of the sensor above ground" VALUE F64 0 NO_COMPU_METHOD 0 3.9 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_object_speed "Speed factor of the moving objects" VALUE F64 0 NO_COMPU_METHOD 0 10 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_max_points "Maximum number of particles" VALUE U32 0 NO_COMPU_METHOD 1 512 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_boundary "Half size of the box" VALUE F64 0 NO_COMPU_METHOD 0.1 100 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_min_radius "Minimum particle radius" VALUE F64 0 NO_COMPU_METHOD 0.01 1 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_max_radius "Maximum particle radius" VALUE F64 0 NO_COMPU_METHOD 0.01 1 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_min_velocity "Minimum particle velocity" VALUE F64 0 NO_COMPU_METHOD 0.001 10 PHYS_UNIT "m/s" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_max_velocity "Maximum particle velocity" VALUE F64 0 NO_COMPU_METHOD 0.001 10 PHYS_UNIT "m/s" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_ttl_min "Minimum time to live" VALUE F64 0 NO_COMPU_METHOD 0.1 60 PHYS_UNIT "s" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_ttl_max "Maximum time to live" VALUE F64 0 NO_COMPU_METHOD 0.1 60 PHYS_UNIT "s" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_gravity "Gravity" VALUE F64 0 NO_COMPU_METHOD 0 100 PHYS_UNIT "m/s²" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_cycle_time_us "Simulation step" VALUE U32 0 NO_COMPU_METHOD 100 100000 PHYS_UNIT "us" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_frame_rate "Frames per second" VALUE F64 0 NO_COMPU_METHOD 1 1000 PHYS_UNIT "Hz" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_motor_pwm "Motor speed as PWM duty cycle" VALUE U16 0 NO_COMPU_METHOD 0 1023 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_scan_mode "Scan mode id, 255 = typical mode of the scanner" VALUE U8 0 NO_COMPU_METHOD 0 255 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_min_quality "Samples with lower quality are dropped" VALUE U8 0 NO_COMPU_METHOD 0 63 /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_min_range "Minimum range" VALUE F64 0 NO_COMPU_METHOD 0 10 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_max_range "Maximum range" VALUE F64 0 NO_COMPU_METHOD 0.1 40 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_yaw_offset "Rotation of the scanner around z" VALUE F64 0 NO_COMPU_METHOD -180 180 PHYS_UNIT "deg" /end TYPEDEF_CHARACTERISTIC
+/begin TYPEDEF_CHARACTERISTIC C_height "z coordinate of the points, the mounting height" VALUE F64 0 NO_COMPU_METHOD -10 10 PHYS_UNIT "m" /end TYPEDEF_CHARACTERISTIC
 
 /* Groups */
-/begin GROUP Parameters "Calibration Segment" ROOT /begin REF_CHARACTERISTIC Parameters /end REF_CHARACTERISTIC /end GROUP
-/begin GROUP step "Measurement event group"  /begin REF_MEASUREMENT count_ real_time_ boundary_ step_counter_ points_ /end REF_MEASUREMENT /end GROUP
-/begin GROUP Events "Events" ROOT /begin SUB_GROUP step /end SUB_GROUP /end GROUP
+/begin GROUP LidarSimParams "Calibration Segment" ROOT /begin REF_CHARACTERISTIC LidarSimParams /end REF_CHARACTERISTIC /end GROUP
+/begin GROUP BouncingSimParams "Calibration Segment" ROOT /begin REF_CHARACTERISTIC BouncingSimParams /end REF_CHARACTERISTIC /end GROUP
+/begin GROUP RplidarParams "Calibration Segment" ROOT /begin REF_CHARACTERISTIC RplidarParams /end REF_CHARACTERISTIC /end GROUP
+/begin GROUP point_cloud "Measurement event group"  /begin REF_MEASUREMENT point_count points foxglove_point_cloud.length foxglove_point_cloud /end REF_MEASUREMENT /end GROUP
 
 /* Conversions */
-/begin COMPU_METHOD conv.bool "" TAB_VERB "%.0" "" COMPU_TAB_REF conv.bool.table /end COMPU_METHOD
-/begin COMPU_VTAB conv.bool.table "" TAB_VERB 2 0 "false" 1 "true" /end COMPU_VTAB
-/begin COMPU_METHOD conv.events "" TAB_VERB "%.0 " "" COMPU_TAB_REF conv.events.table /end COMPU_METHOD
-/begin COMPU_VTAB conv.events.table "" TAB_VERB 1
- 0 "step"
-/end COMPU_VTAB
+
+/*-----------------------------------------------------------------------------------------*/
+
+
+/begin GROUP Events "Events" ROOT /begin SUB_GROUP point_cloud /end SUB_GROUP /end GROUP
 
 /begin MOD_PAR ""
-EPK "15_08_22" ADDR_EPK 0x80000000
-/begin MEMORY_SEGMENT epk "" DATA FLASH INTERN 0x80000000 8 -1 -1 -1 -1 -1
+EPK "11_53_23" ADDR_EPK 0x80000000
+/begin MEMORY_SEGMENT epk "" DATA FLASH INTERN 0x80000000 32 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
-  /begin SEGMENT 0 2 0 0 0
+  /begin SEGMENT 0 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
   /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
   /begin PAGE 0 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_DONT_CARE /end PAGE
   /begin PAGE 1 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_NOT_ALLOWED /end PAGE
   /end SEGMENT
 /end IF_DATA
 /end MEMORY_SEGMENT
-/begin MEMORY_SEGMENT Parameters "" DATA FLASH INTERN 0x80010000 80 -1 -1 -1 -1 -1
+/begin MEMORY_SEGMENT LidarSimParams "" DATA FLASH INTERN 0x80010000 72 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
-  /begin SEGMENT 1 2 0 0 0
+  /begin SEGMENT 1 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
+  /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
+  /begin PAGE 0 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_DONT_CARE /end PAGE
+  /begin PAGE 1 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_NOT_ALLOWED /end PAGE
+  /end SEGMENT
+/end IF_DATA
+/end MEMORY_SEGMENT
+/begin MEMORY_SEGMENT BouncingSimParams "" DATA FLASH INTERN 0x80020000 88 -1 -1 -1 -1 -1
+/begin IF_DATA XCP
+  /begin SEGMENT 2 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
+  /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
+  /begin PAGE 0 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_DONT_CARE /end PAGE
+  /begin PAGE 1 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_NOT_ALLOWED /end PAGE
+  /end SEGMENT
+/end IF_DATA
+/end MEMORY_SEGMENT
+/begin MEMORY_SEGMENT RplidarParams "" DATA FLASH INTERN 0x80030000 40 -1 -1 -1 -1 -1
+/begin IF_DATA XCP
+  /begin SEGMENT 3 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
   /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
   /begin PAGE 0 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_DONT_CARE /end PAGE
   /begin PAGE 1 ECU_ACCESS_DONT_CARE XCP_READ_ACCESS_DONT_CARE XCP_WRITE_ACCESS_NOT_ALLOWED /end PAGE
@@ -143,7 +232,7 @@ EPK "15_08_22" ADDR_EPK 0x80000000
 
 /begin IF_DATA XCP
 /begin PROTOCOL_LAYER
- 0x104 1000 2000 0 0 0 0 0 248 1024 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
+ 0x104 1000 2000 0 0 0 0 0 248 1464 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
 OPTIONAL_CMD GET_COMM_MODE_INFO
 OPTIONAL_CMD GET_ID
 OPTIONAL_CMD SET_REQUEST
@@ -181,9 +270,9 @@ OPTIONAL_CMD TIME_CORRELATION_PROPERTIES
 OPTIONAL_LEVEL1_CMD GET_VERSION
 /end PROTOCOL_LAYER
 /begin DAQ
-DYNAMIC 0 1 0 OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE IDENTIFICATION_FIELD_TYPE_RELATIVE_BYTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xF8 OVERLOAD_INDICATION_PID PRESCALER_SUPPORTED
+DYNAMIC 0 1 0 OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE IDENTIFICATION_FIELD_TYPE_RELATIVE_BYTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xF8 OVERLOAD_INDICATION_PID
 /begin TIMESTAMP_SUPPORTED 0x1 SIZE_DWORD UNIT_1NS TIMESTAMP_FIXED /end TIMESTAMP_SUPPORTED
-/begin EVENT "step" "step" 0x0 DAQ 0xFF 100 4 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "point_cloud" "point_cl" 0x0 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
 /end DAQ
 /end IF_DATA
 

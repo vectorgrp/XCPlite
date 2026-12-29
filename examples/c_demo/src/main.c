@@ -13,13 +13,14 @@
 //-----------------------------------------------------------------------------------------------------
 
 // XCP parameters
-#define OPTION_PROJECT_NAME "c_demo"     // A2L project name
-#define OPTION_PROJECT_VERSION "V2.1.10" // EPK version string
-#define OPTION_USE_TCP false             // TCP or UDP
-#define OPTION_SERVER_PORT 5555          // Port
-#define OPTION_SERVER_ADDR {0, 0, 0, 0}  // Bind addr, 0.0.0.0 = ANY
-#define OPTION_QUEUE_SIZE (1024 * 32)    // Size of the measurement queue in bytes
-#define OPTION_LOG_LEVEL 4               // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
+#define OPTION_PROJECT_NAME "c_demo" // A2L project name
+#include "build_number.h"
+#define OPTION_PROJECT_VERSION "V2.5." BUILD_NUMBER // EPK version string
+#define OPTION_USE_TCP false                        // TCP or UDP
+#define OPTION_SERVER_PORT 5555                     // Port
+#define OPTION_SERVER_ADDR {0, 0, 0, 0}             // Bind addr, 0.0.0.0 = ANY
+#define OPTION_QUEUE_SIZE (1024 * 32)               // Size of the measurement queue in bytes
+#define OPTION_LOG_LEVEL 4                          // Log level, 0 = no log, 1 = error, 2 = warning, 3 = info, 4 = debug
 
 // Enable level 4 to observe how asynchronous read/write access to a variable on the stack works, and how the consistent parameter update and measurement works
 // See README.md
@@ -193,15 +194,16 @@ int main(void) {
     DaqCreateEvent(mainloop);
 
     // Global variables as calibration parameters
-    // Register the global parameters (g_paramxx)for access without using a calibration segment
+    // Register the global parameters (g_param<x>)for access without using a calibration segment
     // Calibration access without using a calibration segment is not guaranteed to be thread safe and consistent
     // With XCPlite and CANape, aligned parameters of basic type (uint8_t, uint16_t, uint32_t, uint64_t, int8_t, int16_t, int32_t, int64_t) can be safely accessed from multiple
     // threads without using calibration segment, but the concurrent access from the XCP thread is theoretically in conflict and so this is undefined behavior
     // A2lSetAbsoluteAddrMode(mainloop); // Works for aligned basic types, but still considered undefined behavior
     // To be safe in a single threaded scenario, access can be done in relative addressing mode with event synchronization as shown below
     // Write access relative to the module load address happens in the XcpEventExt(mainloop,ApplXcpGetModuleAddr()) call
-    // @@@@ TODO To make the compiler aware of this, the variables should volatile, A2lGetTypeId currently does not work with volatile
+    // @@@@ TODO: To make the compiler aware of this, the variables should be volatile, A2lGetTypeId currently does not work with volatile
     // The same approach would work to modify local variables on the stack or in any other memory location
+    // @@@@ NOTE: This creates a CHARACTERISTIC in the A2L file with a fixed event, which may be unusual for some tools
     A2lSetRelativeAddrMode(mainloop, ApplXcpGetModuleAddr());
     A2lCreateParameter(g_param8, "test calibration parameter without calibration segment", "", 0, 255);
     A2lCreateParameter(g_param16, "test calibration parameter without calibration segment", "", 0, 65535);
@@ -253,7 +255,9 @@ int main(void) {
 
     };
 
+    // @@@@ NOTE: This creates a CHARACTERISTIC VAL_BLK  with MATRIX_DIM 8 1 and a fixed event, which may be unusual for some A2L tools
     A2lCreateMeasurementArray(array_f32, "array float[8]");
+    // @@@@ NOTE: This creates a CHARACTERISTIC VAL_BLK  with MATRIX_DIM 8 4 and a fixed event, which may be unusual for some A2L tools
     A2lCreateMeasurementMatrix(matrix_f32, "matrix float[4][8]");
 
     // Create a measurement typedef for the calibration parameter struct

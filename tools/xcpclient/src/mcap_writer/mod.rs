@@ -12,6 +12,15 @@
 // Values are raw values, MCAP has no conversions or units. They are in the comments of the message definition and in the channel
 // metadata ("<field>.unit", "<field>.factor", "<field>.offset", "<field>.labels", "<field>.name" is the name of the signal).
 // The ros1 field names are the signal names with all characters except letters, digits and '_' replaced by '_'.
+// An array is a fixed size ros1 array of its elements in memory order (x fastest), a two dimensional array is flattened,
+// its dimensions are in the channel metadata ("<field>.dim" = "<x>x<y>").
+//
+// A VLSD object (variable length, XcpDaqList::vlsd, docs/VLSD.md) is a CDR serialized message described by an OMG IDL type:
+//
+//   One channel per VLSD object, its topic is the object name, its schema (encoding omgidl) is the IDL from the A2L file with the
+//   root type as name, the message encoding is cdr
+//   Message: log_time = publish_time = DAQ timestamp in ns, data = the data of the sample (without the length field)
+//   A sample with length 0 is no valid CDR message and is skipped, an object without root type gets no channel
 //
 // The messages are written in chunks of 1 MB, compressed with zstd. The summary (index and statistics) is written at measurement stop,
 // if xcpclient is killed, the last chunk is lost and the file has no summary, `mcap recover` repairs it.
@@ -33,6 +42,8 @@ use crate::xcp_client::{A2lType, A2lTypeEncoding, OdtEntry, XcpDaqList};
 const MESSAGE_ENCODING: &str = "ros1";
 const SCHEMA_ENCODING: &str = "ros1msg";
 const SCHEMA_PACKAGE: &str = "xcp";
+const VLSD_MESSAGE_ENCODING: &str = "cdr";
+const VLSD_SCHEMA_ENCODING: &str = "omgidl";
 
 fn mcap_error(e: mcap::McapError) -> io::Error {
     io::Error::other(e)
@@ -121,7 +132,7 @@ fn ros1_message_definition(daq: usize, daq_list: &XcpDaqList) -> (String, BTreeM
     let mut pos = 0;
     for entry in entries {
         let offset = entry.offset as usize;
-        if offset < pos || offset + entry.a2l_type.size > daq_list.size {
+        if offset < pos || offset + entry.size() > daq_list.size {
             warn!(
                 "MCAP: {} at offset {} can not be described in the message definition of DAQ list {}, skipped",
                 entry.name, offset, daq
@@ -131,7 +142,7 @@ fn ros1_message_definition(daq: usize, daq_list: &XcpDaqList) -> (String, BTreeM
         if offset > pos {
             add_padding(&mut definition, &mut names, offset - pos);
         }
-        pos = offset + entry.a2l_type.size;
+        pos = offset + entry.size();
 
         let field = unique_name(&mut names, ros1_name(&entry.name));
         let mut comment = one_line(&entry.name);
@@ -155,7 +166,14 @@ fn ros1_message_definition(daq: usize, daq_list: &XcpDaqList) -> (String, BTreeM
                 metadata.insert(format!("{}.unit", field), unit);
             }
         }
-        let _ = writeln!(definition, "{} {}  # {}", ros1_type(&entry.a2l_type), field, comment);
+        if entry.is_array() {
+            let dim = entry.dim_text();
+            let _ = write!(comment, " dim {}", dim);
+            metadata.insert(format!("{}.dim", field), dim);
+            let _ = writeln!(definition, "{}[{}] {}  # {}", ros1_type(&entry.a2l_type), entry.element_count(), field, comment);
+        } else {
+            let _ = writeln!(definition, "{} {}  # {}", ros1_type(&entry.a2l_type), field, comment);
+        }
     }
     if daq_list.size > pos {
         add_padding(&mut definition, &mut names, daq_list.size - pos);
@@ -166,13 +184,15 @@ fn ros1_message_definition(daq: usize, daq_list: &XcpDaqList) -> (String, BTreeM
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // McapWriter
 
+/// Writes measurement data to an MCAP file, one channel per DAQ list with the event name as topic
 pub struct McapWriter<W: Write + Seek + Send> {
     writer: Option<Writer<W>>, // None after stop
     finished: Option<W>,       // The underlying writer after stop
     ecu_name: String,
-    channels: Vec<u16>,        // MCAP channel id of each DAQ list
-    payload_sizes: Vec<usize>, // Payload size of each DAQ list
-    sequences: Vec<u32>,       // Message counter of each DAQ list
+    channels: Vec<Option<u16>>, // MCAP channel id of each DAQ list, None for a VLSD object without schema
+    payload_sizes: Vec<usize>,  // Payload size of each DAQ list
+    sequences: Vec<u32>,        // Message counter of each DAQ list
+    empty_count: usize,         // VLSD samples with length 0, skipped
 }
 
 impl McapWriter<io::BufWriter<std::fs::File>> {
@@ -195,6 +215,7 @@ impl<W: Write + Seek + Send> McapWriter<W> {
             channels: Vec::new(),
             payload_sizes: Vec::new(),
             sequences: Vec::new(),
+            empty_count: 0,
         })
     }
 
@@ -240,6 +261,30 @@ impl<W: Write + Seek + Send> DaqWriter for McapWriter<W> {
         self.channels.clear();
         for (daq, daq_list) in layout.daq_lists.iter().enumerate() {
             let event = daq_list.event_name.clone().unwrap_or_else(|| format!("event_{}", daq_list.event_id));
+
+            // VLSD object: OMG IDL schema, CDR messages
+            if let Some(vlsd) = &daq_list.vlsd {
+                let name = daq_list.entries.first().map_or("vlsd", |e| e.name.as_str());
+                if vlsd.root_type.is_empty() {
+                    warn!("MCAP: VLSD object {} has no IDL root type (<RootType> in its ObjectDescription), it is not written", name);
+                    self.channels.push(None);
+                    continue;
+                }
+                let topic = unique_name(&mut topics, format!("/{}", name));
+                let metadata = BTreeMap::from([
+                    ("daq".to_string(), daq.to_string()),
+                    ("event".to_string(), event),
+                    ("event_id".to_string(), daq_list.event_id.to_string()),
+                    ("name".to_string(), one_line(name)),
+                ]);
+                debug!("MCAP: topic {}, schema {} (omgidl):\n{}", topic, vlsd.root_type, vlsd.idl);
+                let w = self.writer()?;
+                let schema = w.add_schema(&vlsd.root_type, VLSD_SCHEMA_ENCODING, vlsd.idl.as_bytes()).map_err(mcap_error)?;
+                let channel = w.add_channel(schema, &topic, VLSD_MESSAGE_ENCODING, &metadata).map_err(mcap_error)?;
+                self.channels.push(Some(channel));
+                continue;
+            }
+
             let topic = unique_name(&mut topics, format!("/{}", event));
             let schema_name = unique_name(&mut schema_names, format!("{}/{}", SCHEMA_PACKAGE, ros1_name(&event)));
             let (definition, metadata) = ros1_message_definition(daq, daq_list);
@@ -247,10 +292,11 @@ impl<W: Write + Seek + Send> DaqWriter for McapWriter<W> {
             let w = self.writer()?;
             let schema = w.add_schema(&schema_name, SCHEMA_ENCODING, definition.as_bytes()).map_err(mcap_error)?;
             let channel = w.add_channel(schema, &topic, MESSAGE_ENCODING, &metadata).map_err(mcap_error)?;
-            self.channels.push(channel);
+            self.channels.push(Some(channel));
         }
         self.payload_sizes = layout.daq_lists.iter().map(|d| d.size).collect();
         self.sequences = vec![0; layout.daq_lists.len()];
+        self.empty_count = 0;
         Ok(())
     }
 
@@ -259,7 +305,22 @@ impl<W: Write + Seek + Send> DaqWriter for McapWriter<W> {
         let (Some(&channel_id), Some(&size)) = (self.channels.get(daq), self.payload_sizes.get(daq)) else {
             return Err(io::Error::other("unknown DAQ list"));
         };
-        let payload = s.data.get(..size).ok_or_else(|| io::Error::other("DAQ packet shorter than its layout"))?;
+        let Some(channel_id) = channel_id else {
+            return Ok(()); // VLSD object without schema
+        };
+        let payload = if s.daq_list.vlsd.is_some() {
+            let data = s.daq_list.vlsd_data(s.data).ok_or_else(|| io::Error::other("VLSD sample shorter than its length"))?;
+            if data.is_empty() {
+                if self.empty_count == 0 {
+                    warn!("MCAP: VLSD samples with length 0 are no valid CDR messages, they are skipped");
+                }
+                self.empty_count += 1;
+                return Ok(());
+            }
+            data
+        } else {
+            s.data.get(..size).ok_or_else(|| io::Error::other("DAQ packet shorter than its layout"))?
+        };
         let sequence = self.sequences[daq];
         self.sequences[daq] = sequence.wrapping_add(1);
         let header = MessageHeader {
@@ -284,8 +345,15 @@ impl<W: Write + Seek + Send> DaqWriter for McapWriter<W> {
                 stats.message_count, stats.channel_count, stats.chunk_count
             );
         }
+        if self.empty_count > 0 {
+            info!("MCAP file: {} VLSD samples with length 0 skipped", self.empty_count);
+        }
         self.finished = Some(inner);
         Ok(())
+    }
+
+    fn supports_vlsd(&self) -> bool {
+        true
     }
 }
 
@@ -301,6 +369,7 @@ mod tests {
         OdtEntry {
             name: name.to_string(),
             a2l_type: A2lType { size, encoding },
+            dim: [1, 1],
             a2l_addr: A2lAddr { ext: 0, addr: 0, event: Some(0) },
             conversion,
             offset,
@@ -320,12 +389,16 @@ mod tests {
                         entry("counter", 2, A2lTypeEncoding::Unsigned, 0, A2lConversion::default()),
                         entry("_raw", 3, A2lTypeEncoding::Blob, 8, A2lConversion::default()),
                     ],
+                    odt_sizes: Vec::new(),
+                    vlsd: None,
                     size: 12,
                 },
                 XcpDaqList {
                     event_id: 7,
                     event_name: None,
                     entries: vec![entry("state", 1, A2lTypeEncoding::Unsigned, 0, A2lConversion::new(None, None, r#"0 "OFF" 1 "ON""#))],
+                    odt_sizes: Vec::new(),
+                    vlsd: None,
                     size: 1,
                 },
             ],
@@ -375,6 +448,8 @@ mod tests {
                 entry("b", 2, A2lTypeEncoding::Unsigned, 2, A2lConversion::default()),
                 entry("c", 2, A2lTypeEncoding::Unsigned, 4, A2lConversion::default()),
             ],
+            odt_sizes: Vec::new(),
+            vlsd: None,
             size: 6,
         };
         let (definition, _) = ros1_message_definition(0, &daq_list);
@@ -435,5 +510,73 @@ mod tests {
         );
         assert_eq!(m.channel.metadata["state.labels"], "0 \"OFF\" 1 \"ON\"");
         assert_eq!(messages[2].sequence, 1);
+    }
+
+    // A VLSD object is a channel with an omgidl schema and cdr messages, the data without the length field,
+    // a sample with length 0 is skipped, an object without root type gets no channel
+    #[test]
+    fn test_mcap_writer_vlsd() {
+        use crate::xcp_client::VlsdType;
+        let vlsd = |name: &str, root_type: &str| XcpDaqList {
+            event_id: 3,
+            event_name: Some("step".to_string()),
+            entries: vec![entry(name, 1, A2lTypeEncoding::Blob, 4, A2lConversion::default())],
+            odt_sizes: Vec::new(),
+            vlsd: Some(VlsdType {
+                root_type: root_type.to_string(),
+                idl: "module demo { struct Cloud { sequence<octet> data; }; };".to_string(),
+            }),
+            size: 4 + 64,
+        };
+        let layout = DaqLayout::new(4, 1, vec![vlsd("cloud", "demo::Cloud"), vlsd("untyped", "")]);
+        let mut w = McapWriter::new(Cursor::new(Vec::new())).unwrap();
+        w.start(&layout, 0).unwrap();
+        let samples: [(u16, u64, Vec<u8>); 3] = [(0, 100, vec![0, 1, 0, 0, 9]), (0, 200, vec![]), (1, 300, vec![1, 2, 3])];
+        for (daq, time_ns, data) in &samples {
+            let payload: Vec<u8> = (data.len() as u32).to_le_bytes().into_iter().chain(data.iter().copied()).collect();
+            let sample = DaqSample {
+                daq: *daq,
+                daq_list: &layout.daq_lists[*daq as usize],
+                lost: 0,
+                timestamp: *time_ns,
+                time_ns: *time_ns,
+                packet: &payload,
+                data: &payload,
+            };
+            w.write(&sample).unwrap();
+        }
+        w.stop(300).unwrap();
+        let buf = w.into_inner().unwrap().into_inner();
+
+        let messages: Vec<_> = mcap::MessageStream::new(&buf).unwrap().map(|m| m.unwrap()).collect();
+        assert_eq!(messages.len(), 1);
+        let m = &messages[0];
+        assert_eq!(
+            (m.channel.topic.as_str(), m.channel.message_encoding.as_str(), m.log_time, m.data.as_ref()),
+            ("/cloud", "cdr", 100, [0u8, 1, 0, 0, 9].as_slice())
+        );
+        let schema = m.channel.schema.as_ref().unwrap();
+        assert_eq!((schema.name.as_str(), schema.encoding.as_str()), ("demo::Cloud", "omgidl"));
+        assert_eq!(schema.data.as_ref(), b"module demo { struct Cloud { sequence<octet> data; }; };");
+        let stats = mcap::Summary::read(&buf).unwrap().unwrap().stats.unwrap();
+        assert_eq!((stats.message_count, stats.channel_count), (1, 1));
+    }
+
+    // An array is a fixed size ros1 array of its elements, the dimensions are in the comment and in the metadata
+    #[test]
+    fn test_ros1_message_definition_array() {
+        let mut map = entry("map", 2, A2lTypeEncoding::Unsigned, 0, A2lConversion::default());
+        map.dim = [3, 2];
+        let daq_list = XcpDaqList {
+            event_id: 0,
+            event_name: None,
+            entries: vec![map, entry("s", 1, A2lTypeEncoding::Unsigned, 12, A2lConversion::default())],
+            odt_sizes: Vec::new(),
+            vlsd: None,
+            size: 13,
+        };
+        let (definition, metadata) = ros1_message_definition(0, &daq_list);
+        assert_eq!(definition.lines().skip(1).collect::<Vec<_>>(), ["uint16[6] map  # map dim 3x2", "uint8 s  # s"]);
+        assert_eq!(metadata["map.dim"], "3x2");
     }
 }

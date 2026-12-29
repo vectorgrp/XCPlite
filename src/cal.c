@@ -1333,15 +1333,24 @@ uint8_t XcpSetCalSegMode(tXcpCalSegNumber segment_number, uint8_t mode) {
 }
 
 // Freeze all segments or segments with freeze mode enabled
+// Nothing is frozen, if one of the segments is not in the persistence file
 uint8_t XcpFreezeSelectedCalSegs(bool all) {
 
     // Iterate cal_seg_list cal_seg_list
     uint16_t n = XcpGetCalSegCount();
-    uint16_t i = 0;
+    uint16_t first = 0;
 #ifdef XCP_ENABLE_EPK_CALSEG
-    i = 1;
+    first = 1;
 #endif
-    for (; i < n; i++) {
+    for (uint16_t i = first; i < n; i++) {
+        const tXcpCalSeg *c = CalSegPtr(i);
+        assert(c != NULL);
+        if (((c->h.mode & PAG_PROPERTY_FREEZE) != 0 || all) && c->h.file_pos == 0) {
+            DBG_PRINTF_ERROR("Freeze refused, cal seg '%s' is not in the persistence file (XCP_MODE_PERSISTENCE not set or new segment)\n", c->h.name);
+            return CRC_ACCESS_DENIED;
+        }
+    }
+    for (uint16_t i = first; i < n; i++) {
         const tXcpCalSeg *c = CalSegPtr(i);
         assert(c != NULL);
         if ((c->h.mode & PAG_PROPERTY_FREEZE) != 0 || all) {

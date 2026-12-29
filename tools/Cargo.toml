@@ -1,0 +1,4 @@
+# The Rust tools of XCPlite: one Cargo.lock and one target directory (tools/target) for all of them
+[workspace]
+resolver = "3"
+members = ["xcpclient", "bintool"]

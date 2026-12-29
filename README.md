@@ -170,6 +170,20 @@ Support for A2L upload via GET_ID is useful, but in most cases the A2L file gene
 
 The AML file for XCP 1.4 is not embedded in the A2L file, to keep the A2l file small. A tool will need `XCP_104.aml` beside the A2L file.  
 
+### Non-Standard XCP Extensions
+
+XCPlite stays within the ASAM XCP standard, but gives the address extension an XCPlite specific meaning and adds some optional, vendor specific extensions.
+
+- **Addressing modes**: the address extension selects the addressing mode, which means how the address is encoded, for example absolute, calibration segment relative, stack frame relative or pointer relative to an event. Values above 0xF0 select special memory spaces, such as file upload (0xFD). This is transparent to standard XCP clients, as long as they keep address extension and address together, as described above. The encoding is described in [Addressing Modes](docs/TECHNICAL.md#addressing-modes).
+
+The following XCP extensions are optional, standard XCP clients do not need them and are not affected by them:
+
+- **ELF upload** `OPTION_ENABLE_ELF_UPLOAD`: `GET_ID` with the Vector specific identification type `IDT_VECTOR_ELF_UPLOAD` (0xA3) works like the standard A2L upload (`IDT_ASAM_UPLOAD`), but provides the application's ELF file. xcpclient uses it with `--upload-elf` to generate the A2L file from the ELF file of the running target, see [Offline A2L Generation](docs/OFFLINE_A2L.md).
+- **Calibration segment name**: `GET_SEGMENT_INFO` in mode 0 (basic address info) accepts `SEGMENT_INFO` = 2 in addition to the standard 0 = address and 1 = length. It returns the length of the segment name and sets the MTA to it, the name is then read with `UPLOAD`. xcpclient uses it to identify the calibration segments of the target.
+- **Atomic calibration** (`USER_CMD` 0xF1, subcommands 0x01 = begin and 0x02 = end): groups calibration writes, so they are applied consistently. CANape uses it in indirect calibration mode, when configured in the CANape project, see [Technical Details](docs/TECHNICAL.md).
+- **VLSD DAQ lists** (experimental, work in progress): `SET_DAQ_LIST_MODE` bit 0x80 switches a DAQ list to variable length mode. The server reads a 32 bit length field in front of the object and transfers only the actual length per event, in consecutive DTOs, instead of the maximum length. Available from driver version 0x25 (V2.5). See [VLSD DAQ lists](docs/VLSD.md).
+- **NOP** (command code 0xC1): ignored without a response, used by xcpclient tests to check the command timeout.
+
 ## Examples
 
 Multiple examples demonstrating different features are available in the [examples](examples/README.md) folder.
@@ -241,3 +255,4 @@ See the [detailed XCP introduction](docs/XCP_INTRODUCTION.md) or visit:
 ## License
 
 See [LICENSE](LICENSE) file for details.
+The Rust tools in `tools/` (`xcpclient`, `bintool`) are licensed under either of Apache License, Version 2.0 or MIT license, at your option, see their `LICENSE-APACHE` and `LICENSE-MIT`.

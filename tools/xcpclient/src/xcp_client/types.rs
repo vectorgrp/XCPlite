@@ -3,17 +3,21 @@
 
 #![allow(dead_code)]
 
-use xcp_registry::{McSupportData, McValueType};
+use xcp_registry::{McInstance, McSupportData, McValueType};
 
 use super::XcpClient;
 
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // A2L address
 
+/// Address of an object in the XCP server
 #[derive(Debug, Clone, Copy)]
 pub struct A2lAddr {
+    /// Address extension
     pub ext: u8,
+    /// Address
     pub addr: u32,
+    /// Event id, None for an object without an event
     pub event: Option<u16>,
 }
 
@@ -30,11 +34,16 @@ impl std::fmt::Display for A2lAddr {
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // A2L type encoding and descriptor
 
+/// How the bytes of a basic type value are read
 #[derive(Debug, Clone, Copy)]
 pub enum A2lTypeEncoding {
+    /// Signed integer
     Signed,
+    /// Unsigned integer
     Unsigned,
+    /// Floating point number
     Float,
+    /// Not a basic type value
     Blob,
 }
 
@@ -49,9 +58,12 @@ impl From<&McValueType> for A2lTypeEncoding {
     }
 }
 
+/// Size and encoding of a basic type value
 #[derive(Debug, Clone, Copy)]
 pub struct A2lType {
+    /// Size in bytes
     pub size: usize,
+    /// Encoding
     pub encoding: A2lTypeEncoding,
 }
 
@@ -88,6 +100,20 @@ impl A2lType {
             _ => None,
         }
     }
+
+    /// Encode a raw value as little endian bytes of this type
+    /// Returns None for a blob, an unsupported size, or a value of another kind than the type: a raw value from
+    /// A2lConversion::to_raw has the right kind and fits
+    pub fn encode(&self, raw: &A2lValue) -> Option<Vec<u8>> {
+        let bits: u64 = match (self.encoding, self.size, raw) {
+            (A2lTypeEncoding::Unsigned, 1..=8, A2lValue::Unsigned(v)) => *v,
+            (A2lTypeEncoding::Signed, 1..=8, A2lValue::Signed(v)) => *v as u64,
+            (A2lTypeEncoding::Float, 4, A2lValue::Float(v)) => (*v as f32).to_bits() as u64,
+            (A2lTypeEncoding::Float, 8, A2lValue::Float(v)) => v.to_bits(),
+            _ => return None,
+        };
+        Some(bits.to_le_bytes()[..self.size].to_vec())
+    }
 }
 
 //--------------------------------------------------------------------------------------------------------------------------------------------------
@@ -97,9 +123,13 @@ impl A2lType {
 /// A physical value is a number with a unit or the label of an enum value
 #[derive(Debug, Clone, PartialEq)]
 pub enum A2lValue {
+    /// Signed integer
     Signed(i64),
+    /// Unsigned integer
     Unsigned(u64),
+    /// Floating point number
     Float(f64),
+    /// Label of an enum value
     Label(String),
 }
 
@@ -153,6 +183,18 @@ pub struct A2lConversion {
 impl From<&McSupportData> for A2lConversion {
     fn from(mc_support_data: &McSupportData) -> A2lConversion {
         A2lConversion::new(mc_support_data.get_factor(), mc_support_data.get_offset(), mc_support_data.get_unit())
+    }
+}
+
+/// Like the conversion from the metadata, a boolean without labels of its own has the labels "false" and "true"
+impl From<&McInstance> for A2lConversion {
+    fn from(instance: &McInstance) -> A2lConversion {
+        let conversion = A2lConversion::from(instance.get_mc_support_data());
+        if *instance.value_type() == McValueType::Bool && !conversion.is_enum() {
+            A2lConversion::new(None, None, r#"0 "false" 1 "true""#)
+        } else {
+            conversion
+        }
     }
 }
 
@@ -217,6 +259,63 @@ impl A2lConversion {
         self.enum_labels.as_deref()
     }
 
+    /// True for a linear conversion, a factor other than 1 or an offset other than 0
+    pub fn is_linear(&self) -> bool {
+        self.factor.is_some() || self.offset.is_some()
+    }
+
+    /// The raw value of a physical value, the inverse of a linear conversion, the value itself otherwise (an enum is written
+    /// by its number)
+    /// A raw value for an integer type is rounded to the nearest integer and must fit into the type
+    pub fn to_raw(&self, physical: f64, a2l_type: A2lType) -> Result<A2lValue, String> {
+        if !physical.is_finite() {
+            return Err(format!("{} is not a finite number", physical));
+        }
+        let raw = if self.is_linear() {
+            let factor = self.factor.unwrap_or(1.0);
+            if factor == 0.0 {
+                return Err("the conversion has the factor 0, a physical value can not be converted to a raw value".to_string());
+            }
+            (physical - self.offset.unwrap_or(0.0)) / factor
+        } else {
+            physical
+        };
+        let out_of_range = || format!("the raw value {} does not fit into a {}", raw, a2l_type);
+        match (a2l_type.encoding, a2l_type.size) {
+            (A2lTypeEncoding::Float, 4) if raw.abs() > f32::MAX as f64 => Err(out_of_range()),
+            (A2lTypeEncoding::Float, 4 | 8) => Ok(A2lValue::Float(raw)),
+            (A2lTypeEncoding::Unsigned, size @ 1..=8) => {
+                let rounded = raw.round();
+                let max = if size == 8 { u64::MAX as f64 } else { ((1u64 << (8 * size)) - 1) as f64 };
+                if rounded < 0.0 || rounded > max {
+                    return Err(out_of_range());
+                }
+                Ok(A2lValue::Unsigned(rounded as u64))
+            }
+            (A2lTypeEncoding::Signed, size @ 1..=8) => {
+                let rounded = raw.round();
+                let (min, max) = if size == 8 {
+                    (i64::MIN as f64, i64::MAX as f64)
+                } else {
+                    (-((1i64 << (8 * size - 1)) as f64), ((1i64 << (8 * size - 1)) - 1) as f64)
+                };
+                if rounded < min || rounded > max {
+                    return Err(out_of_range());
+                }
+                Ok(A2lValue::Signed(rounded as i64))
+            }
+            _ => Err(format!("values of type {} can not be written", a2l_type)),
+        }
+    }
+
+    /// The physical value of a raw value as a number, the raw value itself for an enum
+    pub fn to_physical_f64(&self, raw: A2lValue) -> Option<f64> {
+        if self.is_enum() {
+            return raw.as_f64();
+        }
+        self.convert(raw).as_f64()
+    }
+
     /// Convert a raw value to the physical value
     pub fn convert(&self, raw: A2lValue) -> A2lValue {
         if let Some(enum_labels) = &self.enum_labels {
@@ -239,65 +338,158 @@ impl A2lConversion {
     }
 }
 
+/// Limits of a calibration object from the A2L file, physical values
 #[derive(Debug, Clone, Copy)]
 pub struct A2lLimits {
+    /// Lower limit
     pub lower: f64,
+    /// Upper limit
     pub upper: f64,
+}
+
+impl A2lLimits {
+    /// A physical value is within the limits
+    /// With a tolerance of 1e-9 of the limit: the raw value of a limit converted back is not always exactly the limit
+    /// (-20 with factor 0.1 and offset -40 is raw 200, which is -19.999999999999996)
+    pub fn contains(&self, physical: f64) -> bool {
+        let tolerance = |limit: f64| 1e-9 * limit.abs().max(1.0);
+        physical >= self.lower - tolerance(self.lower) && physical <= self.upper + tolerance(self.upper)
+    }
 }
 
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // Calibration object
 
+/// Handle of a calibration object of an XcpClient
 #[derive(Debug, Clone, Copy)]
 pub struct XcpCalibrationObjectHandle(pub(super) usize);
 
 impl XcpCalibrationObjectHandle {
+    /// Name of the object
     pub fn get_name(self, xcp_client: &mut XcpClient) -> &str {
         xcp_client.get_calibration_object(self).get_name()
     }
+    /// Address of the object
     pub fn get_a2l_addr(self, xcp_client: &mut XcpClient) -> A2lAddr {
         xcp_client.get_calibration_object(self).get_a2l_addr()
     }
+    /// Type of the object
     pub fn get_a2l_type(self, xcp_client: &mut XcpClient) -> A2lType {
         xcp_client.get_calibration_object(self).get_a2l_type()
     }
 }
 
+/// A calibration object with its value on the working page and its default value on the default page (reference page), the raw bytes
+/// of all elements. Both are read when it is created. The calibration data of a target does not change while it is connected,
+/// except by a write of the client, which updates the objects, so the object of a parameter inside a calibration segment stays valid
+/// until the end of the connection. A parameter outside the calibration segments is a variable of the application: it has no default
+/// value, and its value is read from the target whenever it is asked for
 #[derive(Debug)]
 pub struct XcpClientCalibrationObject {
     pub(super) name: String,
     pub(super) a2l_addr: A2lAddr,
     pub(super) get_type: A2lType,
     pub(super) a2l_limits: A2lLimits,
+    pub(super) conversion: A2lConversion,
+    /// Number of elements, 1 for a scalar
+    pub(super) count: usize,
+    /// Inside a calibration segment with calibration pages
+    pub(super) in_segment: bool,
+    /// The values are the ones in the target
+    pub(super) valid: bool,
     pub(super) value: Vec<u8>,
+    /// None for a parameter outside the calibration segments, for a target without calibration pages, and if the target refuses to
+    /// read it
+    pub(super) default_value: Option<Vec<u8>>,
 }
 
 impl XcpClientCalibrationObject {
-    pub fn new(name: &str, a2l_addr: A2lAddr, get_type: A2lType, a2l_limits: A2lLimits) -> XcpClientCalibrationObject {
+    /// Create a calibration object of a scalar without a value
+    /// The limits are physical values, conversion converts the raw value to the physical value
+    pub fn new(name: &str, a2l_addr: A2lAddr, get_type: A2lType, a2l_limits: A2lLimits, conversion: A2lConversion) -> XcpClientCalibrationObject {
         XcpClientCalibrationObject {
             name: name.to_string(),
             a2l_addr,
             get_type,
             a2l_limits,
+            conversion,
+            count: 1,
+            in_segment: false,
+            valid: false,
             value: Vec::new(),
+            default_value: None,
         }
     }
 
+    /// Name of the object
     pub fn get_name(&self) -> &str {
         &self.name
     }
+    /// Type of an element of the object
     pub fn get_a2l_type(&self) -> A2lType {
         self.get_type
     }
+    /// Address of the object
     pub fn get_a2l_addr(&self) -> A2lAddr {
         self.a2l_addr
     }
+    /// Size of all elements in bytes
+    pub fn get_size(&self) -> usize {
+        self.get_type.size * self.count
+    }
+    /// Limits from the A2L file
+    pub fn get_a2l_limits(&self) -> A2lLimits {
+        self.a2l_limits
+    }
+    /// Conversion of the raw value to the physical value
+    pub fn get_conversion(&self) -> &A2lConversion {
+        &self.conversion
+    }
+    /// A raw value is within the limits of the A2L file, which are physical values (see A2lLimits::contains)
+    pub fn is_within_limits(&self, raw: A2lValue) -> bool {
+        self.conversion.to_physical_f64(raw).is_some_and(|physical| self.a2l_limits.contains(physical))
+    }
+    /// Set the cached value, little endian bytes
     pub fn set_value(&mut self, bytes: &[u8]) {
         self.value = bytes.to_vec();
     }
+    /// The cached value of all elements, little endian bytes
     pub fn get_value(&mut self) -> &[u8] {
         &self.value
     }
+    /// The value is not the default value, compared byte by byte. False if there is no default value
+    pub fn is_modified(&self) -> bool {
+        self.default_value.as_ref().is_some_and(|default_value| *default_value != self.value)
+    }
+    /// As is_modified, after these changes: offset in the object and bytes
+    pub(crate) fn is_modified_with(&self, changes: &[(usize, Vec<u8>)]) -> bool {
+        let mut value = self.value.clone();
+        for (offset, bytes) in changes {
+            if let Some(element) = value.get_mut(*offset..offset + bytes.len()) {
+                element.copy_from_slice(bytes);
+            }
+        }
+        self.default_value.as_ref().is_some_and(|default_value| *default_value != value)
+    }
+    /// The physical values of all elements, the label for an enum, None if it is not a basic type value
+    pub fn get_physical_values(&self) -> Option<Vec<A2lValue>> {
+        if self.get_type.size == 0 || self.value.is_empty() {
+            return None;
+        }
+        let elements = self.value.chunks_exact(self.get_type.size);
+        elements.map(|bytes| self.get_type.decode(bytes).map(|raw| self.conversion.convert(raw))).collect()
+    }
+    /// The part of size bytes at an address which is inside the object: its offsets in the object, and in the bytes
+    pub(super) fn overlap(&self, ext: u8, addr: u32, size: usize) -> Option<(std::ops::Range<usize>, std::ops::Range<usize>)> {
+        let (object, bytes) = (self.a2l_addr.addr as u64, addr as u64);
+        let start = object.max(bytes);
+        let end = (object + self.get_size() as u64).min(bytes + size as u64);
+        if self.a2l_addr.ext != ext || start >= end {
+            return None;
+        }
+        Some(((start - object) as usize..(end - object) as usize, (start - bytes) as usize..(end - bytes) as usize))
+    }
+    /// The cached value as an unsigned integer, the first element of an array
     pub fn get_value_u64(&self) -> u64 {
         let mut value = 0u64;
         for i in (0..self.get_type.size).rev() {
@@ -306,6 +498,7 @@ impl XcpClientCalibrationObject {
         }
         value
     }
+    /// The cached value as a signed integer, the first element of an array
     pub fn get_value_i64(&self) -> i64 {
         let size = self.get_type.size;
         let mut value: i64 = if self.value[size - 1] & 0x80 != 0 { -1 } else { 0 };
@@ -321,53 +514,89 @@ impl XcpClientCalibrationObject {
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // Measurement object
 
+/// Handle of a measurement object of an XcpClient
 #[derive(Debug, Copy, Clone)]
 pub struct XcpMeasurementObjectHandle(pub usize);
 
 impl XcpMeasurementObjectHandle {
+    /// Name of the object
     pub fn get_name(self, xcp_client: &mut XcpClient) -> &str {
         xcp_client.get_measurement_object(self).get_name()
     }
+    /// Address of the object
     pub fn get_a2l_addr(self, xcp_client: &mut XcpClient) -> A2lAddr {
         xcp_client.get_measurement_object(self).get_a2l_addr()
     }
+    /// Type of one element of the object
     pub fn get_a2l_type(self, xcp_client: &mut XcpClient) -> A2lType {
         xcp_client.get_measurement_object(self).get_a2l_type()
     }
 }
 
+/// A measurement object with its place in the DAQ lists
 #[derive(Debug, Clone)]
 pub struct XcpClientMeasurementObject {
     pub(super) name: String,
+    /// Address with the event
     pub a2l_addr: A2lAddr,
+    /// Type of one element
     pub a2l_type: A2lType,
+    /// Array dimensions x, y (MATRIX_DIM), [1, 1] for a scalar, the elements are stored x fastest
+    pub dim: [u16; 2],
+    /// Conversion from raw to physical value
     pub conversion: A2lConversion,
+    /// DAQ list number, set at measurement start
     pub daq: u16,
+    /// ODT number in the DAQ list, set at measurement start
     pub odt: u8,
+    /// Offset in the DAQ packet, set at measurement start
     pub offset: u16,
+    /// Address of the 32 bit length field of a VLSD object (a BLOB with a measurement <name>.length), measured with a VLSD DAQ list
+    pub vlsd_length: Option<A2lAddr>,
 }
 
 impl XcpClientMeasurementObject {
+    /// Create a scalar measurement object
     pub fn new(name: &str, a2l_addr: A2lAddr, a2l_type: A2lType, conversion: A2lConversion) -> XcpClientMeasurementObject {
         XcpClientMeasurementObject {
             name: name.to_string(),
             a2l_addr,
             a2l_type,
+            dim: [1, 1],
             conversion,
             daq: 0,
             odt: 0,
             offset: 0,
+            vlsd_length: None,
         }
     }
+    /// Measure as VLSD object, with the address of its length field
+    pub fn with_vlsd_length(mut self, vlsd_length: Option<A2lAddr>) -> XcpClientMeasurementObject {
+        self.vlsd_length = vlsd_length;
+        self
+    }
+    /// Set the array dimensions x, y
+    pub fn with_dim(mut self, dim: [u16; 2]) -> XcpClientMeasurementObject {
+        self.dim = dim;
+        self
+    }
+    /// Size of the object in bytes, all elements of an array
+    pub fn size(&self) -> usize {
+        self.a2l_type.size * self.dim[0] as usize * self.dim[1] as usize
+    }
+    /// Name of the object
     pub fn get_name(&self) -> &str {
         &self.name
     }
+    /// Address with the event
     pub fn get_a2l_addr(&self) -> A2lAddr {
         self.a2l_addr
     }
+    /// Type of one element
     pub fn get_a2l_type(&self) -> A2lType {
         self.a2l_type
     }
+    /// Conversion from raw to physical value
     pub fn get_conversion(&self) -> &A2lConversion {
         &self.conversion
     }
@@ -379,6 +608,83 @@ mod tests {
 
     fn a2l_type(size: usize, encoding: A2lTypeEncoding) -> A2lType {
         A2lType { size, encoding }
+    }
+
+    #[test]
+    fn to_raw_without_conversion_rounds_and_checks_the_type_range() {
+        let none = A2lConversion::default();
+        assert_eq!(none.to_raw(3.6, a2l_type(2, A2lTypeEncoding::Unsigned)), Ok(A2lValue::Unsigned(4)));
+        assert_eq!(none.to_raw(65535.0, a2l_type(2, A2lTypeEncoding::Unsigned)), Ok(A2lValue::Unsigned(65535)));
+        assert!(none.to_raw(65536.0, a2l_type(2, A2lTypeEncoding::Unsigned)).is_err());
+        assert!(none.to_raw(-1.0, a2l_type(1, A2lTypeEncoding::Unsigned)).is_err());
+        assert_eq!(none.to_raw(-128.0, a2l_type(1, A2lTypeEncoding::Signed)), Ok(A2lValue::Signed(-128)));
+        assert!(none.to_raw(128.0, a2l_type(1, A2lTypeEncoding::Signed)).is_err());
+        assert_eq!(none.to_raw(0.25, a2l_type(4, A2lTypeEncoding::Float)), Ok(A2lValue::Float(0.25)));
+        assert!(none.to_raw(1e39, a2l_type(4, A2lTypeEncoding::Float)).is_err());
+        assert!(none.to_raw(f64::NAN, a2l_type(8, A2lTypeEncoding::Float)).is_err());
+        assert!(none.to_raw(1.0, a2l_type(8, A2lTypeEncoding::Blob)).is_err());
+    }
+
+    #[test]
+    fn to_raw_inverts_a_linear_conversion() {
+        // physical = raw * 0.1 - 40, a temperature in a byte
+        let linear = A2lConversion::new(Some(0.1), Some(-40.0), "degC");
+        assert!(linear.is_linear());
+        assert_eq!(linear.to_raw(-40.0, a2l_type(1, A2lTypeEncoding::Unsigned)), Ok(A2lValue::Unsigned(0)));
+        assert_eq!(linear.to_raw(-15.04, a2l_type(1, A2lTypeEncoding::Unsigned)), Ok(A2lValue::Unsigned(250)));
+        assert!(linear.to_raw(-14.0, a2l_type(1, A2lTypeEncoding::Unsigned)).is_err(), "raw 260 does not fit into a byte");
+        assert_eq!(linear.to_physical_f64(A2lValue::Unsigned(250)), Some(-15.0));
+        assert!(A2lConversion::new(Some(0.0), None, "").to_raw(1.0, a2l_type(4, A2lTypeEncoding::Float)).is_err());
+    }
+
+    #[test]
+    fn to_raw_of_an_enum_is_its_number() {
+        let enumeration = A2lConversion::new(None, None, "0 \"OFF\" 1 \"ON\"");
+        assert!(enumeration.is_enum() && !enumeration.is_linear());
+        assert_eq!(enumeration.to_raw(1.0, a2l_type(1, A2lTypeEncoding::Unsigned)), Ok(A2lValue::Unsigned(1)));
+        assert_eq!(enumeration.to_physical_f64(A2lValue::Unsigned(1)), Some(1.0));
+    }
+
+    #[test]
+    fn limits_of_a_calibration_object_are_physical() {
+        let addr = A2lAddr { ext: 0, addr: 0, event: None };
+        let o = XcpClientCalibrationObject::new(
+            "t",
+            addr,
+            a2l_type(1, A2lTypeEncoding::Unsigned),
+            A2lLimits { lower: -40.0, upper: -20.0 },
+            A2lConversion::new(Some(0.1), Some(-40.0), "degC"),
+        );
+        assert!(o.is_within_limits(A2lValue::Unsigned(0)), "raw 0 is -40 degC, the lower limit");
+        assert!(o.is_within_limits(A2lValue::Unsigned(200)), "raw 200 is -20 degC, the upper limit, not -19.999999999999996");
+        assert!(!o.is_within_limits(A2lValue::Unsigned(201)), "raw 201 is -19.9 degC");
+        assert!(!o.is_within_limits(A2lValue::Unsigned(255)), "raw 255 is -14.5 degC");
+    }
+
+    #[test]
+    fn encode_is_the_inverse_of_decode() {
+        let cases = [
+            (a2l_type(1, A2lTypeEncoding::Signed), A2lValue::Signed(-2)),
+            (a2l_type(2, A2lTypeEncoding::Unsigned), A2lValue::Unsigned(0xBEEF)),
+            (a2l_type(4, A2lTypeEncoding::Float), A2lValue::Float(0.301)),
+            (a2l_type(8, A2lTypeEncoding::Float), A2lValue::Float(-1.5e-300)),
+        ];
+        for (t, v) in cases {
+            let bytes = t.encode(&v).unwrap();
+            assert_eq!(bytes.len(), t.size);
+            assert_eq!(t.decode(&bytes), Some(v));
+        }
+        assert_eq!(a2l_type(1, A2lTypeEncoding::Signed).encode(&A2lValue::Signed(-1)), Some(vec![0xFF]));
+        // A value of another kind than the type is not encoded
+        assert_eq!(a2l_type(4, A2lTypeEncoding::Float).encode(&A2lValue::Unsigned(1)), None);
+        assert_eq!(a2l_type(2, A2lTypeEncoding::Unsigned).encode(&A2lValue::Label("ON".into())), None);
+    }
+
+    #[test]
+    fn limits_contain_their_ends_within_a_tolerance() {
+        let limits = A2lLimits { lower: -20.0, upper: 1000.0 };
+        assert!(limits.contains(-20.0) && limits.contains(1000.0) && limits.contains(-19.999999999999996));
+        assert!(!limits.contains(-20.1) && !limits.contains(1000.001));
     }
 
     #[test]
@@ -448,5 +754,25 @@ mod tests {
         assert_eq!(c.unit(), "Volt");
         let c = A2lConversion::from(&McSupportData::new(McObjectType::Measurement).set_unit(r#"0 "OFF" 1 "ON""#));
         assert_eq!(c.convert(A2lValue::Unsigned(1)), A2lValue::Label("ON".into()));
+    }
+
+    #[test]
+    fn test_a2l_conversion_bool() {
+        use xcp_registry::{McAddress, McDimType, McObjectType, Registry};
+        let mut registry = Registry::new();
+        let mut conversion = |name: &'static str, value_type, unit: &'static str| {
+            let support_data = McSupportData::new(McObjectType::Measurement).set_unit(unit);
+            registry
+                .instance_list
+                .add_instance(name, McDimType::new(value_type, 1, 1), support_data, McAddress::new_event_dyn(0, 1, 0))
+                .unwrap();
+            A2lConversion::from(registry.instance_list.get_instance(name, McObjectType::Measurement, None).unwrap())
+        };
+        let c = conversion("flag", McValueType::Bool, "");
+        assert_eq!(c.convert(A2lValue::Unsigned(0)), A2lValue::Label("false".into()));
+        assert_eq!(c.convert(A2lValue::Unsigned(1)), A2lValue::Label("true".into()));
+        let c = conversion("switch", McValueType::Bool, r#"0 "OFF" 1 "ON""#);
+        assert_eq!(c.convert(A2lValue::Unsigned(1)), A2lValue::Label("ON".into()));
+        assert!(!conversion("byte", McValueType::Ubyte, "").is_enum());
     }
 }

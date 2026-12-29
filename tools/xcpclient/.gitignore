@@ -1,1 +1,5 @@
 /target/
+__pycache__/
+# A2L and ELF files written by the examples
+/*.a2l
+/*.elf

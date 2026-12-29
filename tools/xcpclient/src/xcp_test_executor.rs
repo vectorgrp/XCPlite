@@ -12,7 +12,7 @@ use std::num::Wrapping;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use tokio::time::{Duration, Instant};
-use xcp_registry::*;
+use xcpclient::xcp_registry::*;
 
 use xcpclient::xcp_client::xcp::*;
 use xcpclient::xcp_client::*;
@@ -113,7 +113,7 @@ impl DaqDecoder {
 
 impl XcpDaqDecoder for DaqDecoder {
     // Set start time and reset
-    fn start(&mut self, _daq_lists: Vec<XcpDaqList>, timestamp: u64) {
+    fn start(&mut self, _daq_lists: Vec<XcpDaqList>, timestamp: u64) -> std::io::Result<()> {
         DAQ_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);
         self.tot_events = 0;
         self.tot_bytes = 0;
@@ -127,6 +127,7 @@ impl XcpDaqDecoder for DaqDecoder {
         self.daq0_events = 0;
         self.max_counter = 0;
         self.last_counter = 0;
+        Ok(())
     }
 
     // Set timestamp resolution
@@ -521,6 +522,7 @@ async fn test_calibration(xcp_client: &mut XcpClient) -> bool {
             error!("params.counter_max value from FLASH not as expected, read {}", v);
             return false;
         }
+        let flash_counter_max = v;
 
         // Set ECU page to FLASH
         xcp_client.set_ecu_page(1).await.unwrap();
@@ -544,6 +546,33 @@ async fn test_calibration(xcp_client: &mut XcpClient) -> bool {
         // Reset
         xcp_client.set_ecu_page(0).await.unwrap();
         info!("Set ECU page to RAM");
+
+        // Reset all calibration segments to their default values (COPY_CAL_PAGE), refused while the XCP page is FLASH
+        let other_counter_max = if flash_counter_max == 1024 { 512 } else { 1024 };
+        xcp_client.set_value_u64(counter_max, other_counter_max).await.unwrap();
+        xcp_client.set_xcp_page(1).await.unwrap();
+        if xcp_client.reset_calibration_segments().await.is_ok() {
+            error!("Reset of the calibration segments not refused with XCP page FLASH");
+            return false;
+        }
+        xcp_client.set_xcp_page(0).await.unwrap();
+        match xcp_client.reset_calibration_segments().await {
+            Ok(n) => info!("{} calibration segments reset to their default values", n),
+            Err(e) => {
+                error!("Reset of the calibration segments failed: {}", e);
+                return false;
+            }
+        }
+        // The cached value must be the default value, as the one in the target
+        let cached = xcp_client.get_value_u64(counter_max);
+        xcp_client.read_value_u64(counter_max).await.unwrap();
+        v = xcp_client.get_value_u64(counter_max);
+        info!("RAM counter_max={} after reset", v);
+        if v != flash_counter_max || cached != v {
+            error!("params.counter_max after reset is {}, expected the default value {}", v, flash_counter_max);
+            return false;
+        }
+
         xcp_client.set_value_u64(counter_max, 1024).await.unwrap();
     } // counter_max calibration test
 
@@ -608,7 +637,7 @@ async fn test_calibration(xcp_client: &mut XcpClient) -> bool {
 // Setup test (XCP on ETH)
 // Connect, upload A2l, check EPK, check id, ...
 pub async fn test_setup(
-    protocol: &'static str,
+    protocol: TransportProtocol,
     dest_addr: std::net::SocketAddr,
     local_addr: std::net::SocketAddr,
     load_a2l: bool,
@@ -622,7 +651,7 @@ pub async fn test_setup(
 
     info!("  dest_addr: {}", dest_addr);
     info!("  local_addr: {}", local_addr);
-    let mut xcp_client = XcpClient::new(protocol, dest_addr, local_addr, 0);
+    let mut xcp_client = XcpClient::new(protocol, dest_addr, local_addr);
     let daq_decoder: Arc<parking_lot::lock_api::Mutex<parking_lot::RawMutex, DaqDecoder>> = Arc::new(Mutex::new(DaqDecoder::new()));
     let serv_text_decoder = ServTextDecoder::new();
     xcp_client
@@ -783,7 +812,7 @@ pub async fn test_disconnect(xcp_client: &mut XcpClient) -> bool {
 
 // Returns true if all tests passed
 pub async fn test_executor(
-    protocol: &'static str,
+    protocol: TransportProtocol,
     dest_addr: std::net::SocketAddr,
     local_addr: std::net::SocketAddr,
     test_mode_cal: TestModeCal,

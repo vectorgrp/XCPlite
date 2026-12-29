@@ -167,6 +167,6 @@ cmake --build build
 ## See Also
 
 - [Building XCPlite](../../docs/BUILDING.md) - Detailed build instructions
-- [XCPlite API Reference](../../docs/xcplite.md) - API documentation
+- [XCPlite API Reference](../../docs/API_OVERVIEW.md) - API documentation
 - [hello_xcp](../hello_xcp/) - Basic XCP example with source build
 - [XCPlite README](../../README.md) - Project overview

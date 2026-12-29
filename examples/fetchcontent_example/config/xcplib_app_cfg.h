@@ -76,6 +76,9 @@
 // Disables tXcpEvent, XcpCreateIndexedEvent, XcpCreateEvent, XcpGetEventCount, XcpFindEvent, XcpGetEventName, XcpGetEventContext, XcpGetEvent
 #undef OPTION_DAQ_EVENT_LIST
 
+// No runtime context management, no span events and context aware events
+#undef OPTION_DAQ_CONTEXT_LIST
+
 //-------------------------------------------------------------------------------
 // Persistence
 
@@ -109,6 +112,6 @@
 //-------------------------------------------------------------------------------
 // Transmit queue
 
-#undef OPTION_QUEUE_64_VAR_SIZE
+#define OPTION_QUEUE_64_VAR_SIZE
 #undef OPTION_QUEUE_64_FIX_SIZE
-#define OPTION_QUEUE_32
+#undef OPTION_QUEUE_32

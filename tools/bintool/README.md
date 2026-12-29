@@ -58,7 +58,7 @@ bintool input.bin --apply-hex changes.hex
 ```bash
 cd tools/bintool
 cargo build --release
-# Optional, install to ~/.cargo/bin/bintool or use the compiled binary will be in `target/release/bintool`
+# Optional, install to ~/.cargo/bin/bintool or use the compiled binary will be in `tools/target/release/bintool`
 cargo install --path . --locked  
 ```
 
@@ -222,6 +222,6 @@ This ensures the original BIN file remains completely unchanged if any validatio
 
 ## License
 
-MIT License - See LICENSE file in the project root.
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
 
 

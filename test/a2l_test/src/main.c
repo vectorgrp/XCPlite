@@ -6,8 +6,9 @@
 #include <stdlib.h>  // for system
 #include <string.h>  // for sprintf
 
-#include "a2l.h"    // for A2l generation
-#include "xcplib.h" // for application programming interface
+#include "a2l.h"         // for A2l generation
+#include "xcplib.h"      // for application programming interface
+#include "xcplib_vlsd.h" // for A2lCreateVlsdObject
 
 #include "xcplite.h"
 
@@ -445,10 +446,34 @@ int main() {
     A2lCreateTypedefInstance(struct1, struct1_t, "Instance of test_struct1_t");
     A2lCreateTypedefInstanceArray(struct1_array, struct1_t, 16, "Array [16] of struct1_t");
 
+    // VLSD objects (docs/VLSD.md), global and stack
+    static const char *vlsd_idl = "module test {\n"
+                                  "  struct Point { float x; float y; float z; };\n"
+                                  "  struct PointCloud { sequence<Point> points; };\n"
+                                  "};";
+    static struct {
+        uint32_t length;
+        uint8_t data[64];
+    } vlsd_global;
+    struct {
+        uint32_t length;
+        uint8_t data[32];
+    } vlsd_local;
+    A2lSetAbsoluteAddrMode(event);
+    A2lCreateVlsdObject(vlsd_global, "test::PointCloud", vlsd_idl, "Global VLSD object");
+    A2lSetStackAddrMode(event);
+    A2lCreateVlsdObject(vlsd_local, "test::PointCloud", vlsd_idl, "Local VLSD object");
+
     // Heap
     DaqCreateEvent(event_heap);
     A2lSetRelativeAddrMode(event_heap, heap_struct1); // relative addressing mode for heap_struct1_array
     A2lCreateTypedefReference(heap_struct1, struct1_t, "Pointer to struct1_t on heap");
+
+    // VLSD object on the heap, with its own event, because the event provides the base address
+    uint32_t *vlsd_heap = malloc(sizeof(uint32_t) + 100);
+    DaqCreateEvent(event_vlsd_heap);
+    A2lSetRelativeAddrMode(event_vlsd_heap, vlsd_heap);
+    A2lCreateVlsdObject_("vlsd_heap", vlsd_heap, 100, "test::PointCloud", vlsd_idl, NULL);
 
     A2lFinalize();
     assert(A2lCheckFinalizeOnConnect(0)); // XCP connect is now allowed, the A2L file is finalized

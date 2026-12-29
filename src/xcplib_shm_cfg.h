@@ -40,3 +40,6 @@
 // Linker section based span name registration not supported, each process would have its own span ids
 // The span names of all applications are registered at runtime in the shared span name list
 #undef OPTION_DAQ_SPAN_SECTION_REGISTRATION
+
+// VLSD DAQ lists are supported in the default configuration only
+#undef OPTION_DAQ_VLSD

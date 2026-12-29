@@ -77,7 +77,7 @@ Legend for **Type**:
 | `persistence_test` | C | default | unit | yes (`unit`) | writes a `.bin` file to the working directory | Calibration segment freeze and reload through the binary persistence file, also right after `XcpBinWrite()` ([persistence_test/](persistence_test/)) |
 | `a2l_cache_empty`, `a2l_cache_nonempty` | C | default | unit | yes (`unit`) | creates and removes A2L/BIN fixtures | Regenerates an empty cached A2L in WRITE_ONCE mode and preserves an existing nonempty cache |
 | `file_upload_test` | C | default | unit | yes (`unit`) | creates and removes two `.a2l` fixtures | Upload restarts, empty files, offset retries, bounds, I/O failures, accepted/refused reconnects, disconnect and deinitialization cleanup |
-| `context_test` | C++ | default | unit | yes (`unit`) | writes a `.bin` file to the working directory | Contexts, context events (`<context>.<event>`) span names and `DaqContext` (link time registration of span names by default, see the `#ifdef OPTION_DAQ_SPAN_SECTION_REGISTRATION` branches): idempotent creation, lookup rules, `DaqEventCtxVar` per context and code location, reload through the binary persistence file, limits ([context_test/](context_test/)) |
+| `context_test` | C++ | default | unit | yes (`unit`), skipped without `OPTION_DAQ_CONTEXT_LIST` (off by default) | writes a `.bin` file to the working directory | Contexts, context events (`<context>.<event>`) span names and `DaqContext` (link time registration of span names by default, see the `#ifdef OPTION_DAQ_SPAN_SECTION_REGISTRATION` branches): idempotent creation, lookup rules, `DaqEventCtxVar` per context and code location, reload through the binary persistence file, limits ([context_test/](context_test/)) |
 | `namelist_test` | C | default | unit | yes (`unit`), not on Windows | POSIX threads | Lock-free name list `src/namelist.c` ([docs/NAMELIST.md](../docs/NAMELIST.md)): parameter checks, and 8 threads which register the same names concurrently while 2 readers check count, completeness and uniqueness. `namelist_test [rounds]`, CTest runs 200 rounds ([namelist_test/](namelist_test/)) |
 | `cal_test` | C++ | default | unit (+opt. server) | yes (`unit;calibration`) | — hermetic by default; `--server` adds CANape/`xcpclient` | Calibration-segment RCU correctness + multi-thread stress; **self-terminates** ([cal_test/](cal_test/)) |
 | `cal_page_test` | C | default | unit | yes (`unit`) | — | Rejects truncated COPY_CAL_PAGE commands without modifying calibration data; verifies valid copies still work |
@@ -120,6 +120,32 @@ generated `.a2l`/`.hex` against golden files in [`fixtures/`](fixtures/).
 Requires a prior `./build.sh examples`. Optional tools on `PATH`: `xcpclient`, `bintool`, `a2ltool`.
 On a fixture mismatch the script **overwrites the fixture** and records it in the summary — review
 the diff in `test/test_*.log` before committing an updated fixture.
+
+## Large array end-to-end script: `test_multi_thread_image.sh`
+
+[`test_multi_thread_image.sh`](test_multi_thread_image.sh) measures the images of `multi_thread_demo` with `xcpclient` in
+continuous render mode to MDF files and checks them with [`mdf_image_check.py`](mdf_image_check.py):
+
+1. The JPEG image of the video (`jpeg`, a buffer of 256 KB in one DAQ list, `jpeg_size`, `jpeg_image`, event
+   `jpeg`): each sample has to be a complete JPEG image (SOI, EOI at `jpeg_size`, 800 x 600 in the SOF header), the image
+   numbers increase.
+2. The uncompressed image (`pixels`, 1600 x 1200 bytes in one DAQ list, event `batch_done`) without zoom
+   animation: every 10th line of the last sample is compared with a reference render of the same area, isolated rounding
+   differences at the boundary of the set are accepted. `pixels` needs `OPTION_MTU` 8000 and about 50 KB DAQ memory
+   (`OPTION_DAQ_MEM_SIZE`). With the default settings this part is skipped with a message and the test passes with the JPEG
+   check only.
+
+Both measurements have to deliver complete samples without lost packets or dropped incomplete samples. Self-verifying,
+about 15 s.
+
+```bash
+./test_multi_thread_image.sh           # measure 3 s each
+./test_multi_thread_image.sh --keep    # keep the temporary directory with the logs and the MDF files
+XCPCLIENT=../tools/target/release/xcpclient ./test_multi_thread_image.sh
+```
+
+Requires a prior `./build.sh examples`, `xcpclient` on `PATH` (or `XCPCLIENT`) and `python3` (standard library only).
+It uses UDP port 5555, no other XCP server may be running. Not registered with CTest, it needs `xcpclient`.
 
 ## Hardware / privileged shell scripts
 

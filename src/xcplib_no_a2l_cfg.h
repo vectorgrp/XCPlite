@@ -56,6 +56,9 @@
 // Contexts and spans are supported in the default and the shm configuration only
 #undef OPTION_DAQ_CONTEXT_LIST
 
+// VLSD DAQ lists are supported in the default configuration only
+#undef OPTION_DAQ_VLSD
+
 //-------------------------------------------------------------------------------
 // A2L / ELF — generated externally from ELF by xcpclient; disable on-target features
 #undef OPTION_ENABLE_A2L_GENERATOR

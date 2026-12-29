@@ -26,13 +26,9 @@ port = 5555
 # If port is omitted, the OS assigns a free port.
 bind_addr = "0.0.0.0"
 
-# Baud rate — only relevant for SxI protocol
-baud_rate = 115200
-
-# Protocol selection: exactly one of tcp / udp / sxi should be true
-tcp = true
-udp = false
-sxi = false
+# Protocol selection: set only one of tcp / udp to true, UDP is used if none is true
+tcp = false
+udp = true
 
 # XCP connect mode byte (sent in the CONNECT command)
 connect_mode = 0
@@ -61,6 +57,10 @@ fix_a2l = false
 
 # Embed the XCP A2ML description into a created A2L file instead of including XCP_104.aml
 embed_aml = false
+
+# Unroll arrays of structs with up to n elements into one variable per element and field (0 = no limit)
+# A larger array of structs stays one variable, which can not be measured or calibrated
+max_struct_array = 16
 
 #-----------------------------------------------------------------------------
 # ELF / DWARF

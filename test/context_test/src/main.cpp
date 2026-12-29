@@ -34,8 +34,14 @@ extern "C" {
 #include "../../support/check.h" // for the shared CHECK macro
 
 #if !defined(OPTION_DAQ_CONTEXT_LIST) || !defined(OPTION_ENABLE_PERSISTENCE)
-#error "context_test requires OPTION_DAQ_CONTEXT_LIST and OPTION_ENABLE_PERSISTENCE"
-#endif
+
+// Contexts are off by default, return the CTest SKIP_RETURN_CODE (CMakeLists.txt)
+int main() {
+    printf("SKIPPED: context_test requires OPTION_DAQ_CONTEXT_LIST and OPTION_ENABLE_PERSISTENCE\n");
+    return 77;
+}
+
+#else
 
 #define OPTION_PROJECT_NAME "context_test"
 #define OPTION_PROJECT_VERSION "V1.0.0"
@@ -496,3 +502,5 @@ int main(int argc, char *argv[]) {
     printf("PASSED\n");
     return 0;
 }
+
+#endif // OPTION_DAQ_CONTEXT_LIST && OPTION_ENABLE_PERSISTENCE

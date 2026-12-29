@@ -29,7 +29,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # Target connection details.
 # All parameters in this block can be overridden from the environment, so a target on a
 # different address needs no edit here:
-#   TARGET_HOST=192.168.0.205 ./test.sh
 TARGET_USER="${TARGET_USER:-rainer}"
 TARGET_HOST="${TARGET_HOST:-192.168.0.206}"
 TARGET_PATH="${TARGET_PATH:-~/XCPlite-CMP}"

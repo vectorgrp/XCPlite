@@ -37,7 +37,7 @@ bool XcpBinLoad(void);
 void XcpBinDelete(void);
 
 #ifdef OPTION_CAL_SEGMENTS
-// Freeze current working page data of the specified calibration segment in the binary file
+// Freeze the active page (ECU page, normally the working page) of the specified calibration segment in the binary file
 bool XcpBinFreezeCalSeg(tXcpCalSegIndex calseg);
 #endif
 

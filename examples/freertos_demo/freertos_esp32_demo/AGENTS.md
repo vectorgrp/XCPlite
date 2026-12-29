@@ -9,7 +9,7 @@ this example unless a repository-wide change is explicitly requested.
 ## Context to load
 
 - The XCPlite repository root is `../../..` relative to this directory.
-- Read `../../../CLAUDE.md` completely before diagnosing or changing XCPlite
+- Read `../../../AGENTS.md` completely before diagnosing or changing XCPlite
   sources. It documents the architecture, configuration variants, and
   repository-wide invariants.
 - Read this directory's `README.md` for board setup, networking, build, upload,

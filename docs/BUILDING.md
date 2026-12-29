@@ -56,7 +56,7 @@ Within a chosen configuration, the following options control what gets built:
 | `XCPLITE_BUILD_EXAMPLES` | `OFF` | Build example targets for the selected configuration (see table below) |
 | `XCPLITE_BUILD_TESTS` | `OFF` | Build test targets for the selected configuration (see table below) |
 | `XCPLITE_BUILD_TOOLS` | `OFF` | Build tool targets for the selected configuration (see table below) |
-| `XCPLITE_BUILD_RUST_TOOLS` | `OFF` | Build Rust tools `xcpclient` and `bintool` via cargo (any configuration; requires Rust toolchain) |
+| `XCPLITE_BUILD_RUST_TOOLS` | `OFF` | Build Rust tools `xcpclient` and `bintool` via cargo (any configuration; requires Rust toolchain). `build.sh` does not use it, it runs cargo itself |
 | `XCPLITE_BUILD_BPF_DEMO` | `OFF` | Build `bpf_demo` (default configuration, Linux only; requires libbpf) |
 | `XCPLITE_INSTALL` | `ON` top-level, `OFF` as subproject | Generate install rules (`cmake --install`). Automatically `OFF` when xcplite is consumed via `add_subdirectory`/`FetchContent`, so a consuming project's install does not pull in xcplite unless requested |
 | `XCPLITE_CFG_OVERRIDE` | *(empty)* | Path to an application specific configuration override header, applied on top of `src/xcplib_cfg.h`. Only with `XCPLITE_CONFIGURATION=default`; see [Application specific configuration override](#application-specific-configuration-override) |
@@ -95,23 +95,25 @@ These examples have their own `CMakeLists.txt` and consume xcplite either from a
 `build.sh` wraps CMake and provides a convenient interface for common workflows:
 
 ```bash
-./build.sh [build_type] [configuration] [target] [options]
+./build.sh [build_type] [configuration] [target...] [options]
 ```
 
 | Argument group | Values | Default |
 |----------------|--------|---------|
 | Build type | `debug` \| `release` \| `relwithdebinfo` | `debug` |
 | Configuration | `default` \| `no_a2l` \| `ptp` \| `shm` \| `rtos` \| `raw` | `default` |
-| Target | `lib` \| `examples` \| `tests` \| `tools` \| `rust_tools` \| `all` | `examples` |
+| Target | `lib` \| `examples` \| `tests` \| `tools` \| `rust_tools` \| `xcpclient` \| `bintool` \| `all` | `examples` |
 | Options | `clean` `cleanall` `install` `install=<path>` `cargo_install` `tidy` | — |
 
-Arguments can be given in any order. Unrecognised arguments cause an error.
+Arguments can be given in any order, targets can be combined. Unrecognised arguments cause an error.
+
+Rust tools: `rust_tools` (and `all`) selects both, `xcpclient` and `bintool` one each. `build.sh` builds them with `cargo build` in `tools/<crate>` (`--release` for `release` and `relwithdebinfo`), binaries in `tools/target/<debug|release>/` (`tools/` is one Cargo workspace). When only Rust tools are given, CMake and the C library are skipped: no build directory, no C compiler needed.
 
 > **Which examples, tests and tools are actually built depends on the selected configuration.** For example, `tools` builds `ptptool` only for `ptp`, and `shmtool`/`xcpdaemon` only for `shm`. See the [Targets per configuration](#targets-per-configuration) table above.
 >
 > **`install` and `cargo_install` are independent:**
 > - `install` runs `cmake --install` — copies the xcplite library headers and cmake config to the install prefix. Never touches Rust tools.
-> - `cargo_install` runs `cargo install --path --locked` for `xcpclient` and `bintool` (the dependency versions from `Cargo.lock` are used) — installs their binaries to `~/.cargo/bin`. Only meaningful with the `rust_tools` or `all` target. Requires the Rust toolchain.
+> - `cargo_install` runs `cargo install --path --locked` for the selected Rust tools (the dependency versions from `Cargo.lock` are used, always a release build) — installs their binaries to `~/.cargo/bin`. Only meaningful with a Rust tool target, `rust_tools` or `all`. Requires the Rust toolchain.
 
 ```bash
 ./build.sh --help
@@ -150,11 +152,17 @@ Examples:
 # Release build, install to /usr/local
 ./build.sh release lib install=/usr/local
 
-# Rust tools: build only (binaries in tools/xcpclient/target/debug/)
+# All Rust tools: build only (binaries in tools/target/debug/)
 ./build.sh rust_tools
 
-# Rust tools: build + install to ~/.cargo/bin  (requires cargo)
+# All Rust tools: build + install to ~/.cargo/bin  (requires cargo)
 ./build.sh rust_tools cargo_install
+
+# One Rust tool: build + install xcpclient only, no CMake, no C library
+./build.sh xcpclient cargo_install
+
+# Release build of one Rust tool
+./build.sh release xcpclient
 
 # Clean rebuild
 ./build.sh clean examples

@@ -21,12 +21,14 @@
 #include "xcplib_cfg.h" // for OPTION_xxx
 
 #include "dbg_print.h" // for DBG_LEVEL, DBG_PRINTF, DBG_PRINT, ...
-#include "namelist.h"  // for NAMELIST_STORAGE, tNameList
 #include "platform.h"  // for atomics
 #include "queue.h"     // for tQueueHandle
 #include "xcp.h"       // for XCP protocol definitions
 #include "xcp_cfg.h"   // for XCP_PROTOCOL_LAYER_VERSION, XCP_ENABLE_...
 #include "xcptl_cfg.h" // for XCPTL_MAX_CTO_SIZE
+#ifdef XCP_ENABLE_DAQ_CONTEXT_LIST
+#include "namelist.h" // for NAMELIST_STORAGE, tNameList
+#endif
 #ifdef OPTION_CAL_SEGMENTS
 #include "cal.h" // for tXcpCalSegList
 #endif

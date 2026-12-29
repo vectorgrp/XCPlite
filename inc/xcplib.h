@@ -139,12 +139,13 @@ void XcpUnlockCalSeg(tXcpCalSegIndex calseg_index);
 /// @return true on success, otherwise false
 bool XcpResetAllCalSegs(void);
 
-/// Writes current working page data to an existing persistence file
-/// The working page calibration data, will become the default page content of the next session
+/// Writes the active page of all calibration segments (except epk) to the existing persistence file, it becomes the default page of the next session
+/// The active page is the page the application uses (XcpLockCalSeg): normally the working page, the default page when the ECU is switched to it
 /// @return true on success
 bool XcpFreeze(void);
 
-/// Create the binary persistence file with the current working pages as default pages
+/// Create the binary persistence file with the events, calibration segments and their current default pages
+/// Called by A2lFinalize() with XCP_MODE_PERSISTENCE, use XcpFreeze() to persist the active pages
 /// @param epk The EPK string for verification
 /// @return true on success
 bool XcpBinWrite(const char *epk);

@@ -19,8 +19,8 @@
 // Keep in sync with project(xcplite VERSION ...) in CMakeLists.txt, which is what
 // find_package(xcplite) reports to a consuming project.
 #define OPTION_VERSION_MAJOR 2
-#define OPTION_VERSION_MINOR 4
-#define OPTION_VERSION_PATCH 3
+#define OPTION_VERSION_MINOR 5
+#define OPTION_VERSION_PATCH 0
 
 // CANape version compatibility
 // Disable workarounds for CANape versions < 24SP2
@@ -75,12 +75,12 @@
 
 #define OPTION_ENABLE_TCP
 #define OPTION_ENABLE_UDP
-#define OPTION_MTU 1500                     // IP MTU; jumbo frames support depend on path MTU in your network
+#define OPTION_MTU 1500
+// #define OPTION_MTU 8000     // IP MTU; jumbo frames support depends on path MTU in your network
 #define OPTION_SERVER_FORCEFULL_TERMINATION // Don't wait for the rx and tx thread to finish, just terminate them
 
-// Omit the CRC-16/CCITT lookup table to save 512 bytes of read-only data.
-// BUILD_CHECKSUM can take longer, depending on the target and compiler.
-// #define OPTION_CRC16_CCITT_TABLE_FREE
+// Use a CRC-16/CCITT lookup table for a small performance optimization in checksum calculation (kept for compatibility)
+// #define OPTION_CRC16_CCITT_TABLE
 
 //-------------------------------------------------------------------------------
 // Calibration segments management
@@ -152,8 +152,8 @@
 // A context is a named identity ("who is executing"), for example a class instance or a worker thread.
 // An event may belong to a context, it is then named <context name>.<event name>.
 // Enables XcpCreateContext, XcpCreateContextEvent, XcpRegisterSpanName and the C++ API in xcplib_context.hpp (xcp::Context, xcp::Scope, DaqSpan, DaqEventCtxVar)
-// (Needs OPTION_DAQ_EVENT_LIST and on-target A2L generation, enabled in the default and the shm configuration only)
-#define OPTION_DAQ_CONTEXT_LIST
+// (Needs OPTION_DAQ_EVENT_LIST and on-target A2L generation, available in the default and the shm configuration only)
+// #define OPTION_DAQ_CONTEXT_LIST
 
 // Maximum number of contexts
 // Needs 16 bytes of memory per context
@@ -186,14 +186,20 @@
 
 // Memory bytes used for XCP DAQ tables
 // 6 bytes per measurement signal (ODT entry), 8 bytes per ODT and 12 bytes per DAQ list needed
-// The default is sufficient for about 2000 signals with a DAQ list for each 123 signals,
-// more when the tool merges adjacent signals to one ODT entry (xcpclient)
-#define OPTION_DAQ_MEM_SIZE (2048 * 6)
+// 16 KiB are sufficient for about 2600 signals with a DAQ list for each 123 signals, more when the tool merges adjacent signals
+// to one ODT entry, or for an array of about 600 KB (6 bytes for each 248 byte ODT entry and 8 bytes for each ODT)
+// Larger arrays need more, e.g. the 1600 x 1200 image of multi_thread_demo about 50 KB
+#define OPTION_DAQ_MEM_SIZE (1024 * 16)
 
 // Create an cyclic default DAQ event with event id=0 for asynchronous data acquisition
 // May be used as default_event for xcpclient, since xcpclient V4.x explicitly specified as commandline option
 // (Needs OPTION_DAQ_EVENT_LIST)
 // #define OPTION_DAQ_ASYNC_EVENT
+
+// Enable VLSD DAQ lists (experimental, non-standard XCP extension, see docs/VLSD.md)
+// SET_DAQ_LIST_MODE bit 0x80 switches a DAQ list to variable length mode: its single ODT entry points to a 32 bit length field in front of the object,
+// only the actual length is transferred per event
+// #define OPTION_DAQ_VLSD
 
 // Transport layer queue, vectored IO, lockless with variable queue entry size
 // This is the default queue for 64 bit platforms

@@ -299,10 +299,9 @@ static bool writeContext(FILE *file, uint16_t context) {
 
 // Create the binary persistence file.
 // This function writes the current state of the XCP events and calibration segments to a binary file.
-// It creates a file with the specified filename and writes the header, events, and calibration segments.
+// It creates the file XcpBinGetFilename() and writes the header, contexts, events, calibration segments with their default page and in SHM mode the applications.
 // It is called from the A2L generator when finalizing the A2L file, so it belongs to and exactly matches the state of the A2L file
-// @param filename The name of the file to write.
-// @param page The page of the calibration segments to write, either default or working page, see XCP_CALPAGE_XXX
+// @param epk The EPK string stored in the header
 // @return
 // Returns true if the file was successfully written, false otherwise.
 bool XcpBinWrite(const char *epk) {
@@ -400,8 +399,9 @@ bool XcpBinWrite(const char *epk) {
 
 //--------------------------------------------------------------------------------------------------------------------------------
 
-// Freeze the working page of a calibration segment.
-// This function writes the working page of the specified calibration segment to the binary persistence file.
+// Freeze the active page of a calibration segment.
+// This function writes the active page (ECU page, normally the working page) of the specified calibration segment to the binary persistence file.
+// The segment must be in the file: loaded from it in XcpInit() with XCP_MODE_PERSISTENCE or written to it by XcpBinWrite().
 // @param calseg Calibration segment index
 // @return
 // Returns true if the operation was successful.
@@ -416,6 +416,12 @@ bool XcpBinFreezeCalSeg(tXcpCalSegIndex calseg) {
         return false;
     }
 
+    // Without a position in the file, there is nothing to overwrite. The file may exist nevertheless, from an earlier run
+    if (seg->h.file_pos == 0) {
+        DBG_PRINTF_ERROR("Calibration segment '%s' is not in the persistence file, it can not be frozen (XCP_MODE_PERSISTENCE not set or new segment)\n", seg->h.name);
+        return false;
+    }
+
     const char *filename = XcpBinGetFilename();
     FILE *file = fopen(filename, "r+b");
     if (file == NULL) {
@@ -424,7 +430,6 @@ bool XcpBinFreezeCalSeg(tXcpCalSegIndex calseg) {
     }
 
     // Set position to start of calseg data and write the active page data
-    assert(seg->h.file_pos > 0); // Ensure the file position is set
     size_t n = 0;
     if (0 == fseek(file, seg->h.file_pos + sizeof(tBinCalSeg), SEEK_SET)) {
         const uint8_t *ecu_page = XcpLockCalSeg(calseg);

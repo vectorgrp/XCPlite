@@ -299,7 +299,7 @@
             "name": "Debug xcpclient",
             "type": "lldb",
             "request": "launch",
-            "program": "${workspaceFolder}/tools/xcpclient/target/debug/xcpclient",
+            "program": "${workspaceFolder}/tools/target/debug/xcpclient",
             "args": [
                 "--dest-addr",
                 "192.168.3.2",

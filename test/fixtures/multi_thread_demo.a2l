@@ -66,32 +66,41 @@ ALIGNMENT_INT64 1
 
 /*-----------------------------------------------------------------------------------------*/
 
-/begin CHARACTERISTIC params.start_request "Increment to start a new batch" VALUE 0x80010000 U32 0 NO_COMPU_METHOD 0 4.29497e+09 /end CHARACTERISTIC
+/begin CHARACTERISTIC params.start_request "Increment to ask the work for a new batch" VALUE 0x80010000 U32 0 NO_COMPU_METHOD 0 4.29497e+09 /end CHARACTERISTIC
 /begin CHARACTERISTIC params.auto_restart "Ask the work for a new batch cyclically while no batch is running" VALUE 0x80010004 U8 0 NO_COMPU_METHOD 0 1 /end CHARACTERISTIC
 /begin CHARACTERISTIC params.poll_us "Worker poll interval when there is nothing to do" VALUE 0x80010008 U32 0 NO_COMPU_METHOD 10 1e+06 PHYS_UNIT "us" /end CHARACTERISTIC
 /begin CHARACTERISTIC params.cycle_us "Main loop cycle time" VALUE 0x8001000C U32 0 NO_COMPU_METHOD 100 1e+06 PHYS_UNIT "us" /end CHARACTERISTIC
-/begin CHARACTERISTIC mandelbrot.x "Center of the area to render, real part" VALUE 0x80020000 F64 0 NO_COMPU_METHOD -2 2 /end CHARACTERISTIC
-/begin CHARACTERISTIC mandelbrot.y "Center of the area to render, imaginary part" VALUE 0x80020008 F64 0 NO_COMPU_METHOD -2 2 /end CHARACTERISTIC
-/begin CHARACTERISTIC mandelbrot.width "Width of the area to render" VALUE 0x80020010 F64 0 NO_COMPU_METHOD 0 4 /end CHARACTERISTIC
-/begin MEASUREMENT batch_running "Batch is running" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0x40FF97 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT work_remaining "Number of work items not fetched yet" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x40FF8C ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT work_done "Number of work items completed" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x40FF88 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x1 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT batch_count "Number of completed batches" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x80FF9C ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT batch_errors "Number of completed batches with an invalid result" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x80FF98 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT batch_size "Number of work items of the batch" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x80FF90 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT batch_time "Runtime of the batch until all work items were completed" A_UINT64 conv.ns_to_us 0 0 0 1e+08  ECU_ADDRESS 0x80FF80 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT batch_speedup "Sum of work item durations / runtime of the batch" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12  ECU_ADDRESS 0x80FF78 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT batch_duration "Overall duration of the batch, from batch start until work_complete returned" A_UINT64 conv.ns_to_us 0 0 0 1e+08  ECU_ADDRESS 0x80FF70 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT worker_id "Index of the worker thread which completed the work item" UWORD NO_COMPU_METHOD 0 0 0 65535  ECU_ADDRESS 0xFFF6 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT work_index "Index of the completed work item" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xFFF0 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT work_time "Duration of the work item" A_UINT64 conv.ns_to_us 0 0 0 1e+06  ECU_ADDRESS 0xFFE8 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
-/begin MEASUREMENT work_latency "Time from batch start to start of the work item" A_UINT64 conv.ns_to_us 0 0 0 1e+07  ECU_ADDRESS 0xFFE0 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin CHARACTERISTIC mandelbrot.x "Center of the area to render, real part" VALUE 0x80020000 F64 0 NO_COMPU_METHOD -1.5 0.5 /end CHARACTERISTIC
+/begin CHARACTERISTIC mandelbrot.y "Center of the area to render, imaginary part" VALUE 0x80020008 F64 0 NO_COMPU_METHOD -1 1 /end CHARACTERISTIC
+/begin CHARACTERISTIC mandelbrot.width "Width of the area to render" VALUE 0x80020010 F64 0 NO_COMPU_METHOD 0 3 /end CHARACTERISTIC
+/begin CHARACTERISTIC mandelbrot.zoom "Zoom factor per image in continuous mode, 1 = no zoom, < 1 zooms in" VALUE 0x80020018 F64 0 NO_COMPU_METHOD 0.9 1.1 /end CHARACTERISTIC
+/begin CHARACTERISTIC mandelbrot.images "Images of a zoom sequence in continuous mode, 0 = restart at the width limit only" VALUE 0x80020020 U32 0 NO_COMPU_METHOD 0 10000 /end CHARACTERISTIC
+/begin CHARACTERISTIC mandelbrot.continuous "Render a new image in every batch (with params.auto_restart), a PNG file is written for the first image only" VALUE 0x80020024 U8 0 NO_COMPU_METHOD 0 1 /end CHARACTERISTIC
+/begin CHARACTERISTIC pixels "Mandelbrot iteration count per pixel, 255 = in the set" VAL_BLK 0x1DC000 U8 0 NO_COMPU_METHOD 0 255 MATRIX_DIM 1600 1200 ECU_ADDRESS_EXTENSION 1 /begin IF_DATA XCP /begin DAQ_EVENT VARIABLE /begin DEFAULT_EVENT_LIST EVENT 0x0 /end DEFAULT_EVENT_LIST /end DAQ_EVENT /end IF_DATA /end CHARACTERISTIC
+/begin MEASUREMENT jpeg_size "Size of the JPEG image in bytes" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x198308 ECU_ADDRESS_EXTENSION 1 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT VARIABLE /begin DEFAULT_EVENT_LIST EVENT 0x1 /end DEFAULT_EVENT_LIST /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT jpeg_image "Number of the image" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x19830C ECU_ADDRESS_EXTENSION 1 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT VARIABLE /begin DEFAULT_EVENT_LIST EVENT 0x1 /end DEFAULT_EVENT_LIST /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin CHARACTERISTIC jpeg "JPEG image, the first jpeg_size bytes are valid" VAL_BLK 0x198310 U8 0 NO_COMPU_METHOD 0 255 MATRIX_DIM 1024 256 ECU_ADDRESS_EXTENSION 1 /begin IF_DATA XCP /begin DAQ_EVENT VARIABLE /begin DEFAULT_EVENT_LIST EVENT 0x1 /end DEFAULT_EVENT_LIST /end DAQ_EVENT /end IF_DATA /end CHARACTERISTIC
+/begin MEASUREMENT batch_running "Batch is running" UBYTE NO_COMPU_METHOD 0 0 0 255  ECU_ADDRESS 0xC0FF97 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT work_remaining "Number of work items not fetched yet" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xC0FF8C ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT work_done "Number of work items completed" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xC0FF88 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x3 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT batch_count "Number of completed batches" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xFF9C ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT batch_errors "Number of completed batches with an invalid result" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xFF98 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT batch_size "Number of work items of the batch" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0xFF90 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT batch_time "Runtime of the batch until all work items were completed" A_UINT64 conv.ns_to_us 0 0 0 1e+08  ECU_ADDRESS 0xFF80 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT batch_speedup "Sum of work item durations / runtime of the batch" FLOAT64_IEEE NO_COMPU_METHOD 0 0 -1e+12 1e+12  ECU_ADDRESS 0xFF78 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT batch_duration "Overall duration of the batch, from batch start until work_complete returned" A_UINT64 conv.ns_to_us 0 0 0 1e+08  ECU_ADDRESS 0xFF70 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x0 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT worker_id "Index of the worker thread which completed the work item" UWORD NO_COMPU_METHOD 0 0 0 65535  ECU_ADDRESS 0x80FFF6 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT work_index "Index of the completed work item" ULONG NO_COMPU_METHOD 0 0 0 4.29497e+09  ECU_ADDRESS 0x80FFF0 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT work_time "Duration of the work item" A_UINT64 conv.ns_to_us 0 0 0 1e+06  ECU_ADDRESS 0x80FFE8 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
+/begin MEASUREMENT work_latency "Time from batch start to start of the work item" A_UINT64 conv.ns_to_us 0 0 0 1e+07  ECU_ADDRESS 0x80FFE0 ECU_ADDRESS_EXTENSION 2 READ_WRITE /begin IF_DATA XCP /begin DAQ_EVENT FIXED_EVENT_LIST EVENT 0x2 /end DAQ_EVENT /end IF_DATA /end MEASUREMENT
 
 /* Typedefs */
 
 /* Groups */
 /begin GROUP params "Calibration Segment" ROOT /begin REF_CHARACTERISTIC params.start_request params.auto_restart params.poll_us params.cycle_us /end REF_CHARACTERISTIC /end GROUP
-/begin GROUP mandelbrot "Calibration Segment" ROOT /begin REF_CHARACTERISTIC mandelbrot.x mandelbrot.y mandelbrot.width /end REF_CHARACTERISTIC /end GROUP
+/begin GROUP mandelbrot "Calibration Segment" ROOT /begin REF_CHARACTERISTIC mandelbrot.x mandelbrot.y mandelbrot.width mandelbrot.zoom mandelbrot.images mandelbrot.continuous /end REF_CHARACTERISTIC /end GROUP
+/begin GROUP batch_done "Measurement event group"  /begin REF_MEASUREMENT pixels /end REF_MEASUREMENT /end GROUP
+/begin GROUP jpeg "Measurement event group"  /begin REF_MEASUREMENT jpeg_size jpeg_image jpeg /end REF_MEASUREMENT /end GROUP
 /begin GROUP mainloop "Measurement event group"  /begin REF_MEASUREMENT batch_running work_remaining work_done /end REF_MEASUREMENT /end GROUP
 /begin GROUP batch_done "Measurement event group"  /begin REF_MEASUREMENT batch_count batch_errors batch_size batch_time batch_speedup batch_duration /end REF_MEASUREMENT /end GROUP
 /begin GROUP work_done "Measurement event group"  /begin REF_MEASUREMENT worker_id work_index work_time work_latency /end REF_MEASUREMENT /end GROUP
@@ -102,10 +111,10 @@ ALIGNMENT_INT64 1
 /*-----------------------------------------------------------------------------------------*/
 
 
-/begin GROUP Events "Events" ROOT /begin SUB_GROUP work_done mainloop batch_done /end SUB_GROUP /end GROUP
+/begin GROUP Events "Events" ROOT /begin SUB_GROUP batch_done jpeg work_done mainloop /end SUB_GROUP /end GROUP
 
 /begin MOD_PAR ""
-EPK "V5_20_45_55" ADDR_EPK 0x80000000
+EPK "V2.5.1" ADDR_EPK 0x80000000
 /begin MEMORY_SEGMENT epk "" DATA FLASH INTERN 0x80000000 32 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 0 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
@@ -124,7 +133,7 @@ EPK "V5_20_45_55" ADDR_EPK 0x80000000
   /end SEGMENT
 /end IF_DATA
 /end MEMORY_SEGMENT
-/begin MEMORY_SEGMENT mandelbrot "" DATA FLASH INTERN 0x80020000 24 -1 -1 -1 -1 -1
+/begin MEMORY_SEGMENT mandelbrot "" DATA FLASH INTERN 0x80020000 40 -1 -1 -1 -1 -1
 /begin IF_DATA XCP
   /begin SEGMENT 2 /* number */ 2 /* pages */ 0 /*addr_ext*/ 0 0
   /begin CHECKSUM XCP_CRC_16_CITT MAX_BLOCK_SIZE 0xFFFF EXTERNAL_FUNCTION "" /end CHECKSUM
@@ -138,7 +147,7 @@ EPK "V5_20_45_55" ADDR_EPK 0x80000000
 
 /begin IF_DATA XCP
 /begin PROTOCOL_LAYER
- 0x104 1000 2000 0 0 0 0 0 248 1024 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
+ 0x104 1000 2000 0 0 0 0 0 248 1464 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
 OPTIONAL_CMD GET_COMM_MODE_INFO
 OPTIONAL_CMD GET_ID
 OPTIONAL_CMD SET_REQUEST
@@ -176,11 +185,12 @@ OPTIONAL_CMD TIME_CORRELATION_PROPERTIES
 OPTIONAL_LEVEL1_CMD GET_VERSION
 /end PROTOCOL_LAYER
 /begin DAQ
-DYNAMIC 0 3 0 OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE IDENTIFICATION_FIELD_TYPE_RELATIVE_BYTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xF8 OVERLOAD_INDICATION_PID
+DYNAMIC 0 4 0 OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE IDENTIFICATION_FIELD_TYPE_RELATIVE_BYTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xF8 OVERLOAD_INDICATION_PID
 /begin TIMESTAMP_SUPPORTED 0x1 SIZE_DWORD UNIT_1NS TIMESTAMP_FIXED /end TIMESTAMP_SUPPORTED
-/begin EVENT "work_done" "work_don" 0x0 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "mainloop" "mainloop" 0x1 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
-/begin EVENT "batch_done" "batch_do" 0x2 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "batch_done" "batch_do" 0x0 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "jpeg" "jpeg" 0x1 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "work_done" "work_don" 0x2 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
+/begin EVENT "mainloop" "mainloop" 0x3 DAQ 0xFF 0 0 0 CONSISTENCY EVENT /end EVENT
 /end DAQ
 /end IF_DATA
 

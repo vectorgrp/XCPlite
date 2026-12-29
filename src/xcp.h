@@ -335,7 +335,7 @@
 #define DAQ_MODE_TIMESTAMP ((uint8_t)0x10)   /* Bit4 - Enable timestamp */
 #define DAQ_MODE_PID_OFF ((uint8_t)0x20)     /* Bit5 - Disable PID */
 #define DAQ_MODE_RESERVED6 ((uint8_t)0x40)   /* Bit6 - Not used */
-#define DAQ_MODE_RESERVED7 ((uint8_t)0x80)   /* Bit7 - Not used */
+#define DAQ_MODE_VLSD ((uint8_t)0x80)        /* Bit7 - XCPlite extension: variable length DAQ list (VLSD), see docs/VLSD.md */
 
 /*-------------------------------------------------------------------------*/
 /* DAQ list state */

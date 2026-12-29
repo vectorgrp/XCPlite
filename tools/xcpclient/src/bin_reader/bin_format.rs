@@ -217,7 +217,7 @@ impl EventDescriptor {
         contexts.get(self.context as usize - 1).map(|c| c.name.as_str())
     }
 
-    /// Full event name as shown in the A2L file: <context>.<name> for an event which belongs to a context
+    /// Full event name as shown in the A2L file: `<context>.<name>` for an event which belongs to a context
     pub fn full_name(&self, contexts: &[ContextDescriptor]) -> String {
         match self.context_name(contexts) {
             Some(context) => format!("{}.{}", context, self.name),

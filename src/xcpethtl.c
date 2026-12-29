@@ -118,7 +118,7 @@ static struct {
 //-------------------------------------------------------------------------------------------------------
 
 #if defined(XCPTL_ENABLE_TCP) && defined(XCPTL_ENABLE_UDP)
-#define isTCP() (gXcpTl.listen_socket != INVALID_SOCKET_HANDLE)
+#define isTCP() (gXcpTl.server_use_tcp)
 #else
 #ifdef XCPTL_ENABLE_TCP
 #define isTCP() true
@@ -399,11 +399,14 @@ bool XcpEthTlHandleCommands(void) {
         // Listen to incoming TCP connection
         // Accept a new connection if no receive socket exists, otherwise receive data on the existing connection
         if (gXcpTl.socket == INVALID_SOCKET_HANDLE) {
-            DBG_PRINT5("Waiting for TCP connection ...\n");
-            // Wait here for incoming TCP connection
-            // Blocking
             if (gXcpTl.listen_socket == INVALID_SOCKET_HANDLE)
                 return false; // Listen socket closed
+            // Wait for an incoming TCP connection with timeout, to allow periodic checks for shutdown and background tasks
+            int r = socketWaitReadable(gXcpTl.listen_socket, XCPTL_RECV_TIMEOUT_MS);
+            if (r == 0)
+                return true; // Timeout, no connection pending
+            if (r < 0)
+                return false; // Error on the listen socket
             gXcpTl.socket = socketAccept(gXcpTl.listen_socket, gXcpTl.master_addr);
             if (gXcpTl.socket == INVALID_SOCKET_HANDLE) {
                 DBG_PRINTF_WARNING("XcpEthTlHandleCommands: socketAccept failed (errno=%d, %s)!\n", socketGetLastError(), socketGetErrorString(socketGetLastError()));

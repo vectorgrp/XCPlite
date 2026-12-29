@@ -1,3 +1,10 @@
+//! Constants, error type and command builder of the XCP protocol.
+//!
+//! The constants have the names and values of the ASAM XCP specification: `CRC_` are the
+//! response codes of a command, `CC_` the command codes, `IDT_` the id types of GET_ID
+//! (`IDT_VECTOR_` are extensions) and `CAL_PAGE_MODE_` the modes of GET_CAL_PAGE and
+//! SET_CAL_PAGE. `ERROR_` are the error codes of xcpclient itself, from 0xF0 on.
+
 #[allow(unused_imports)]
 use log::{debug, error, info, trace, warn};
 
@@ -38,9 +45,11 @@ pub const CRC_TIMECORR_STATE_CHANGE: u8 = 0x35;
 pub const CC_CONNECT: u8 = 0xFF;
 pub const CC_DISCONNECT: u8 = 0xFE;
 pub const CC_SHORT_DOWNLOAD: u8 = 0xED;
+pub const CC_GET_STATUS: u8 = 0xFD;
 pub const CC_SYNC: u8 = 0xFC;
 pub const CC_GET_COMM_MODE_INFO: u8 = 0xFB;
 pub const CC_GET_ID: u8 = 0xFA;
+pub const CC_SET_REQUEST: u8 = 0xF9;
 pub const CC_SET_MTA: u8 = 0xF6;
 pub const CC_UPLOAD: u8 = 0xF5;
 pub const CC_SHORT_UPLOAD: u8 = 0xF4;
@@ -73,6 +82,7 @@ pub const CC_ALLOC_DAQ: u8 = 0xD5;
 pub const CC_ALLOC_ODT: u8 = 0xD4;
 pub const CC_ALLOC_ODT_ENTRY: u8 = 0xD3;
 pub const CC_TIME_CORRELATION_PROPERTIES: u8 = 0xC6;
+pub const CC_WRITE_DAQ_MULTIPLE: u8 = 0xC7;
 pub const CC_GET_VERSION: u8 = 0xC0;
 
 //--------------------------------------------------------------------------------------------------------------------------------------------------
@@ -93,6 +103,16 @@ pub const IDT_VECTOR_ELF_UPLOAD: u8 = 0xA3;
 pub const CAL_PAGE_MODE_ECU: u8 = 0x01;
 pub const CAL_PAGE_MODE_XCP: u8 = 0x02;
 
+// XCPlite calibration page numbers
+pub const CAL_PAGE_WORKING: u8 = 0; // RAM
+pub const CAL_PAGE_DEFAULT: u8 = 1; // FLASH
+
+// XCP set segment mode
+pub const SEGMENT_MODE_FREEZE: u8 = 0x01;
+
+// XCP set request mode
+pub const SET_REQUEST_MODE_STORE_CAL: u8 = 0x01;
+
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // XCP error type
 
@@ -107,7 +127,10 @@ pub const ERROR_TYPE_MISMATCH: u8 = 0xF7;
 pub const ERROR_REGISTRY_EXISTS: u8 = 0xF8;
 pub const ERROR_GENERIC: u8 = 0xF9;
 pub const ERROR_NOT_FOUND: u8 = 0xFA;
+pub const ERROR_NOT_CONNECTED: u8 = 0xFB;
+pub const ERROR_RESPONSE_LENGTH: u8 = 0xFC;
 
+/// Error response of the XCP server or error of the client: a code (`CRC_` or `ERROR_`) and the command it belongs to
 #[derive(Default)]
 pub struct XcpError {
     code: u8,
@@ -115,9 +138,11 @@ pub struct XcpError {
 }
 
 impl XcpError {
+    /// Create an error from a code (`CRC_` or `ERROR_`) and a command code
     pub fn new(code: u8, cmd: u8) -> XcpError {
         XcpError { code, cmd }
     }
+    /// The code of the error (`CRC_` or `ERROR_`)
     pub fn get_error_code(&self) -> u8 {
         self.code
     }
@@ -156,6 +181,12 @@ impl std::fmt::Display for XcpError {
             }
             ERROR_ODT_SIZE => {
                 write!(f, "ODT max size exceeded")
+            }
+            ERROR_NOT_CONNECTED => {
+                write!(f, "Not connected to an XCP server")
+            }
+            ERROR_RESPONSE_LENGTH => {
+                write!(f, "{cmd:?}: Response of the XCP server is too short")
             }
             CRC_CMD_SYNCH => {
                 write!(f, "SYNCH")
@@ -244,6 +275,7 @@ impl std::error::Error for XcpError {}
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // XCP command enum
 
+/// The XCP commands by name, used in the text of an XcpError
 #[derive(Debug)]
 pub enum XcpCommand {
     Connect = CC_CONNECT as isize,
@@ -257,6 +289,7 @@ pub enum XcpCommand {
     Sync = CC_SYNC as isize,
     Nop = CC_NOP as isize,
     GetId = CC_GET_ID as isize,
+    SetRequest = CC_SET_REQUEST as isize,
     SetCalPage = CC_SET_CAL_PAGE as isize,
     GetCalPage = CC_GET_CAL_PAGE as isize,
     GetPageProcessorInfo = CC_GET_PAG_PROCESSOR_INFO as isize,
@@ -268,6 +301,7 @@ pub enum XcpCommand {
     ClearDaqList = CC_CLEAR_DAQ_LIST as isize,
     SetDaqPtr = CC_SET_DAQ_PTR as isize,
     WriteDaq = CC_WRITE_DAQ as isize,
+    WriteDaqMultiple = CC_WRITE_DAQ_MULTIPLE as isize,
     SetDaqListMode = CC_SET_DAQ_LIST_MODE as isize,
     GetDaqListMode = CC_GET_DAQ_LIST_MODE as isize,
     StartStopDaqList = CC_START_STOP_DAQ_LIST as isize,
@@ -283,6 +317,9 @@ pub enum XcpCommand {
     AllocOdt = CC_ALLOC_ODT as isize,
     AllocOdtEntry = CC_ALLOC_ODT_ENTRY as isize,
     TimeCorrelationProperties = CC_TIME_CORRELATION_PROPERTIES as isize,
+    GetCommModeInfo = CC_GET_COMM_MODE_INFO as isize,
+    GetVersion = CC_GET_VERSION as isize,
+    GetStatus = CC_GET_STATUS as isize,
     Undefined = 0,
 }
 
@@ -300,6 +337,7 @@ impl From<u8> for XcpCommand {
             CC_SYNC => XcpCommand::Sync,
             CC_NOP => XcpCommand::Nop,
             CC_GET_ID => XcpCommand::GetId,
+            CC_SET_REQUEST => XcpCommand::SetRequest,
             CC_SET_CAL_PAGE => XcpCommand::SetCalPage,
             CC_GET_CAL_PAGE => XcpCommand::GetCalPage,
             CC_GET_PAG_PROCESSOR_INFO => XcpCommand::GetPageProcessorInfo,
@@ -311,6 +349,7 @@ impl From<u8> for XcpCommand {
             CC_CLEAR_DAQ_LIST => XcpCommand::ClearDaqList,
             CC_SET_DAQ_PTR => XcpCommand::SetDaqPtr,
             CC_WRITE_DAQ => XcpCommand::WriteDaq,
+            CC_WRITE_DAQ_MULTIPLE => XcpCommand::WriteDaqMultiple,
             CC_SET_DAQ_LIST_MODE => XcpCommand::SetDaqListMode,
             CC_GET_DAQ_LIST_MODE => XcpCommand::GetDaqListMode,
             CC_START_STOP_DAQ_LIST => XcpCommand::StartStopDaqList,
@@ -326,11 +365,11 @@ impl From<u8> for XcpCommand {
             CC_ALLOC_ODT => XcpCommand::AllocOdt,
             CC_ALLOC_ODT_ENTRY => XcpCommand::AllocOdtEntry,
             CC_TIME_CORRELATION_PROPERTIES => XcpCommand::TimeCorrelationProperties,
-            0 => XcpCommand::Undefined,
-            _ => {
-                error!("Unknown command code: 0x{:02X}", code);
-                panic!("Unknown command code: 0x{:02X}", code);
-            }
+            CC_GET_COMM_MODE_INFO => XcpCommand::GetCommModeInfo,
+            CC_GET_VERSION => XcpCommand::GetVersion,
+            CC_GET_STATUS => XcpCommand::GetStatus,
+            // Used to print the command of an error only, an unknown command code is not an error here
+            _ => XcpCommand::Undefined,
         }
     }
 }
@@ -338,11 +377,13 @@ impl From<u8> for XcpCommand {
 //--------------------------------------------------------------------------------------------------------------------------------------------------
 // Build XCP commands with transport layer header
 
+/// Builds a command packet with the transport layer header of XCP on Ethernet
 pub struct XcpCommandBuilder {
     data: BytesMut,
 }
 
 impl XcpCommandBuilder {
+    /// Start a command with its command code
     pub fn new(command_code: u8) -> XcpCommandBuilder {
         let mut cmd = XcpCommandBuilder {
             data: BytesMut::with_capacity(12),
@@ -352,28 +393,33 @@ impl XcpCommandBuilder {
         cmd.data.put_u8(command_code);
         cmd
     }
+    /// Append a byte
     pub fn add_u8(&mut self, value: u8) -> &mut Self {
         self.data.put_u8(value);
         self
     }
 
+    /// Append bytes
     pub fn add_u8_slice(&mut self, value: &[u8]) -> &mut Self {
         self.data.put_slice(value);
         self
     }
 
+    /// Append a 16 bit value, little endian, panics if the position is not aligned
     pub fn add_u16(&mut self, value: u16) -> &mut Self {
         assert!(self.data.len() & 1 == 0, "add_u16: unaligned");
         self.data.put_u16_le(value);
         self
     }
 
+    /// Append a 32 bit value, little endian, panics if the position is not aligned
     pub fn add_u32(&mut self, value: u32) -> &mut Self {
         assert!(self.data.len() & 3 == 0, "add_u32: unaligned");
         self.data.put_u32_le(value);
         self
     }
 
+    /// Set the length in the header and return the packet
     pub fn build(&mut self) -> &[u8] {
         let mut len: u16 = self.data.len().try_into().unwrap();
         assert!(len >= 5);
@@ -381,5 +427,29 @@ impl XcpCommandBuilder {
         self.data[0] = (len & 0xFFu16) as u8;
         self.data[1] = (len >> 8) as u8;
         self.data.as_ref()
+    }
+}
+
+//--------------------------------------------------------------------------------------------------------------------------------------------------
+// Tests
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Printing an error must not panic, also not for a command the XcpCommand enum does not know
+    #[test]
+    fn test_xcp_error_display() {
+        assert_eq!(XcpError::new(ERROR_CMD_TIMEOUT, CC_GET_VERSION).to_string(), "GetVersion: Command response timeout");
+        assert_eq!(XcpError::new(CRC_CMD_UNKNOWN, CC_GET_COMM_MODE_INFO).to_string(), "Unknown XCP command: GetCommModeInfo ");
+        assert_eq!(XcpError::new(ERROR_CMD_TIMEOUT, CC_CONNECT).to_string(), "Connect: Command response timeout");
+        assert_eq!(
+            XcpError::new(ERROR_RESPONSE_LENGTH, CC_GET_ID).to_string(),
+            "GetId: Response of the XCP server is too short"
+        );
+        assert_eq!(XcpError::new(ERROR_NOT_CONNECTED, CC_SHORT_UPLOAD).to_string(), "Not connected to an XCP server");
+        for cmd in 0..=255u8 {
+            let _ = XcpError::new(ERROR_CMD_TIMEOUT, cmd).to_string();
+        }
     }
 }

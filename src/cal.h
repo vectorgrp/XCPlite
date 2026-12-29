@@ -165,11 +165,23 @@ static_assert(sizeof(atomic_uint_least8_t) == 1, "Error: atomic_uint_least8_t is
 // Otherwise the compiler emits __atomic_* library calls, which may be implemented by disabling interrupts (not multicore safe) or a lock table.
 // uint_least32_t is unsigned int or unsigned long depending on the toolchain (e.g. unsigned long on arm-none-eabi and ESP-IDF >= 5), so both are checked.
 // Value 2 means "always lock-free" and is a compile-time constant, unlike the runtime atomic_is_lock_free().
+//
+// Exception ESP-IDF (ESP_PLATFORM): ESP-IDF builds the ESP32-S3 with -mdisable-hardware-atomics, because the S32C1I
+// instruction does not work on external PSRAM. The macros then report 1 and the compiler emits __atomic_* calls. The
+// ESP-IDF implementation of these (newlib stdatomic.c) dispatches by address: objects in internal RAM use the lock-free
+// S32C1I compare-and-swap, objects in external RAM a multicore safe spinlock. Value 1 is accepted on ESP-IDF, the
+// integration must keep the calibration segments (gXcpData) in internal RAM, which the assertions cannot check.
 #ifndef OPTION_ATOMIC_EMULATION
-static_assert(ATOMIC_CHAR_LOCK_FREE == 2, "8-bit atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
-static_assert(ATOMIC_SHORT_LOCK_FREE == 2, "16-bit atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
-static_assert(ATOMIC_INT_LOCK_FREE == 2, "int atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
-static_assert(ATOMIC_LONG_LOCK_FREE == 2, "long atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
+#if defined(ESP_PLATFORM)
+#define XCP_ATOMIC_LOCK_FREE_MIN 1
+#else
+#define XCP_ATOMIC_LOCK_FREE_MIN 2
+#endif
+static_assert(ATOMIC_CHAR_LOCK_FREE >= XCP_ATOMIC_LOCK_FREE_MIN, "8-bit atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
+static_assert(ATOMIC_SHORT_LOCK_FREE >= XCP_ATOMIC_LOCK_FREE_MIN, "16-bit atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
+static_assert(ATOMIC_INT_LOCK_FREE >= XCP_ATOMIC_LOCK_FREE_MIN, "int atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
+static_assert(ATOMIC_LONG_LOCK_FREE >= XCP_ATOMIC_LOCK_FREE_MIN, "long atomics are not unconditionally lock-free on this target, see docs/CAL_RCU.md chapter 5.7");
+#undef XCP_ATOMIC_LOCK_FREE_MIN
 #endif
 static_assert(XCP_CALSEG_HEADER_SIZE % XCP_CALPAGE_ALIGNMENT == 0, "Error: XCP_CALSEG_HEADER_SIZE is not a multiple of XCP_CALPAGE_ALIGNMENT");
 static_assert(sizeof(tXcpCalSegHeader) == XCP_CALSEG_HEADER_SIZE, "Error: size of tXcpCalSegHeader is not equal to XCP_CALSEG_HEADER_SIZE");

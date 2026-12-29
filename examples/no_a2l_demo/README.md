@@ -39,7 +39,7 @@ differ from the defaults:
 #undef  OPTION_QUEUE_64_FIX_SIZE
 #undef  OPTION_ENABLE_A2L_GENERATOR     // no on-target A2L generation
 #undef  OPTION_ENABLE_A2L_UPLOAD        // no A2L upload via XCP
-#undef OPTION_ENABLE_ELF_UPLOAD         // no ELF upload via XCP, A2L creator works with ELF file on disk as well
+#define OPTION_ENABLE_ELF_UPLOAD         // ELF upload via XCP, A2L creator works with ELF file on disk as well
 #define OPTION_DAQ_ASYNC_EVENT          // Create event 'async' with id 0 as default event for global variables
 
 ```

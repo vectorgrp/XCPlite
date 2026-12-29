@@ -16,6 +16,7 @@
 
 #include "a2l.h"
 #include "a2l_writer.h"
+#include "xcplib_vlsd.h" // for A2lCreateVlsdObject_
 
 #include <assert.h>   // for assert
 #include <inttypes.h> // for PRIu64
@@ -1200,6 +1201,7 @@ void A2lCreateMeasurement_(const char *instance_name, const char *symbol_name, t
     }
 }
 
+// A multi dimensions measurement value is written as CHARACTERISTIC VAL_BLK with MATRIX_DIM and a fixed event
 void A2lCreateMeasurementArray_(const char *instance_name, const char *symbol_name, tA2lTypeId type_id, int x_dim, int y_dim, const void *ptr, const char *unit_or_conversion,
                                 double phys_min, double phys_max, const char *comment) {
     if (gA2lFile != NULL) {
@@ -1230,6 +1232,73 @@ void A2lCreateMeasurementArray_(const char *instance_name, const char *symbol_na
         printAddrExt(ext);
         A2lCreateMeasurement_IF_DATA();
         fprintf(gA2lFile, " /end CHARACTERISTIC\n");
+        gA2lMeasurements++;
+    }
+}
+
+//----------------------------------------------------------------------------------
+// VLSD objects (docs/VLSD.md, inc/xcplib_vlsd.h)
+
+// Write a text as A2L strings, one per line, quotes and backslashes escaped
+static void A2lWriteTextLines(const char *text) {
+    const char *p = text;
+    while (*p != '\0') {
+        fprintf(gA2lFile, "      \"");
+        for (; *p != '\0' && *p != '\n'; p++) {
+            if (*p == '"' || *p == '\\') {
+                fputc('\\', gA2lFile);
+            }
+            if (*p != '\r') {
+                fputc(*p, gA2lFile);
+            }
+        }
+        fprintf(gA2lFile, "\"\n");
+        if (*p == '\n') {
+            p++;
+        }
+    }
+}
+
+void A2lCreateVlsdObject_(const char *name, const uint32_t *length_ptr, uint32_t capacity, const char *root_type, const char *idl, const char *comment) {
+    if (gA2lFile != NULL) {
+        assert(name != NULL && length_ptr != NULL && root_type != NULL && idl != NULL);
+        if (comment == NULL) {
+            comment = "";
+        }
+
+#ifdef XCP_ENABLE_DAQ_VLSD
+        if (capacity > XCP_DAQ_VLSD_MAX_LENGTH) {
+            DBG_PRINTF_WARNING("VLSD object %s: capacity %u exceeds the maximum length %u of a VLSD DAQ list\n", name, capacity, (uint32_t)XCP_DAQ_VLSD_MAX_LENGTH);
+        }
+#endif
+
+        // Length field as MEASUREMENT <name>.length, the BLOB refers to it by name
+        char length_name[XCP_A2L_MAX_SYMBOL_NAME_LENGTH];
+        SNPRINTF(length_name, sizeof(length_name), "%s", A2lGetPrefixedInstanceName_(name, "length"));
+        A2lCreateMeasurement_(name, "length", A2L_TYPE_UINT32, 1, length_ptr, NULL, 0.0, 0.0, "VLSD length");
+
+        // Data as BLOB <name>
+        const uint8_t *data_ptr = (const uint8_t *)length_ptr + sizeof(uint32_t);
+        uint32_t addr = A2lGetAddr_(data_ptr);
+        uint8_t ext = A2lGetAddrExt_();
+        const char *pname = A2lGetPrefixedInstanceName_(NULL, name);
+        DBG_PRINTF5("A2lCreateVlsdObject_: %s, capacity=%u, root_type=%s, %s\n", pname, capacity, root_type, dbgPrintfAddrExt(ext, addr));
+        if ((gA2lMode & A2L_MODE_AUTO_GROUPS)) {
+            A2lAddToGroup(pname);
+        }
+        fprintf(gA2lFile, "/begin BLOB %s \"%s\" 0x%X %u", pname, comment, addr, capacity);
+        printAddrExt(ext);
+        fprintf(gA2lFile, "\n  /begin ANNOTATION ANNOTATION_LABEL \"ObjectDescription\" ANNOTATION_ORIGIN \"application/dds\"\n    /begin ANNOTATION_TEXT\n");
+        fprintf(gA2lFile, "      \"<DynamicObject>\"\n      \"<RootType>%s</RootType>\"\n      \"</DynamicObject>\"\n", root_type);
+        A2lWriteTextLines(idl);
+        fprintf(gA2lFile, "    /end ANNOTATION_TEXT\n  /end ANNOTATION\n");
+        fprintf(gA2lFile, "  /begin ANNOTATION ANNOTATION_LABEL \"IsVlsd\" ANNOTATION_ORIGIN \"\" /begin ANNOTATION_TEXT \"true\" /end ANNOTATION_TEXT /end ANNOTATION\n");
+        fprintf(gA2lFile, "  /begin ANNOTATION ANNOTATION_LABEL \"MaxBufferNeeded\" ANNOTATION_ORIGIN \"\" /begin ANNOTATION_TEXT \"%u\" /end ANNOTATION_TEXT /end ANNOTATION\n",
+                capacity);
+        fprintf(gA2lFile, "  /begin ANNOTATION ANNOTATION_LABEL \"VlsdLength\" ANNOTATION_ORIGIN \"\" /begin ANNOTATION_TEXT \"%s\" /end ANNOTATION_TEXT /end ANNOTATION\n",
+                length_name);
+        A2lCreateMeasurement_IF_DATA();
+        fprintf(gA2lFile, " /end BLOB\n");
         gA2lMeasurements++;
     }
 }
