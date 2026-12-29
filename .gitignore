@@ -28,7 +28,6 @@ RecycleBin.ini
 *.pcap
 
 # Other
-TODO.md
 .vscode
 .claude
 .DS_Store
@@ -37,6 +36,9 @@ TODO.md
 wlan.h
 *.idx
 *.mcap
+
 /mandelbrot.png
 /trace.json
+
+/TODO.md
 /REVIEW_V2.5.0.md

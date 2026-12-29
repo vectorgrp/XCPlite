@@ -17,11 +17,14 @@ endif()
 # Build number, incremented on every cmake run (configure step, build.sh always runs it), stored in the CMake cache of the build directory
 # Optional for the EPK of an application: #include "build_number.h" and #define OPTION_PROJECT_VERSION "V1.0." BUILD_NUMBER
 if(_xcplite_is_top_level)
-    math(EXPR BUILD_NUMBER "0${BUILD_NUMBER} + 1")
-    set(BUILD_NUMBER ${BUILD_NUMBER} CACHE INTERNAL "Incremented on every cmake run")
-    file(WRITE ${CMAKE_BINARY_DIR}/build_number.h "#define BUILD_NUMBER \"${BUILD_NUMBER}\"\n")
-    include_directories(${CMAKE_BINARY_DIR})
+    set(_xcplite_build_number_var BUILD_NUMBER)
+else()
+    set(_xcplite_build_number_var XCPLITE_BUILD_NUMBER) # The consuming project may have its own BUILD_NUMBER
 endif()
+math(EXPR _xcplite_build_number "0${${_xcplite_build_number_var}} + 1")
+set(${_xcplite_build_number_var} ${_xcplite_build_number} CACHE INTERNAL "Incremented on every cmake run")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/build_number.h "#define BUILD_NUMBER \"${_xcplite_build_number}\"\n")
+include_directories(${CMAKE_CURRENT_BINARY_DIR}) # Directory scope, not visible in a consuming project
 
 # =============================================================================
 # Build configuration
