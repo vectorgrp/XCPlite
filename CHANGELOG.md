@@ -12,6 +12,7 @@ Changes:
 - `XcpFreeze` and the XCP freeze request are refused, if a calibration segment is not in the persistence file.
 - The Ethernet transport layer takes TCP or UDP from the transport selected at init.
 - Fix hanging graceful `XcpEthServerShutdown` with TCP and no client connected, or directly after the start.
+- SHM mode: fix crash in `XcpEthServerShutdown`, the threads are stopped before `XcpDeinit`.
 - Background tasks run also while the TCP server waits for a client.
 - ESP-IDF: `ATOMIC_*_LOCK_FREE` 1 is accepted, calibration segments must be in internal RAM.
 - The root `CMakeLists.txt` writes `build_number.h`, incremented on every cmake run.

@@ -173,6 +173,7 @@ void ShmServerShutdown_(void) {
     DBG_PRINT3(ANSI_COLOR_BLUE "Terminate SHM thread\n" ANSI_COLOR_RESET);
     gXcpServer.shm_thread_running = false;
     join_thread(gXcpServer.shm_thread_handle);
+    XcpDeinit(); // After the thread is stopped, it accesses the shared memory which may be unmapped here
     DBG_PRINT3(ANSI_COLOR_BLUE "Unmap '/xcpqueue'\n" ANSI_COLOR_RESET);
     platformShmClose("/xcpqueue", gXcpServer.shm_queue_ptr, gXcpServer.shm_queue_total_size, false);
     gXcpServer.shm_queue_ptr = NULL;
@@ -399,15 +400,11 @@ bool XcpEthServerShutdown(void) {
     }
 
     DBG_PRINT3("Disconnect and shutdown XCP!\n");
-    XcpDisconnect();
-
-    // Reset the XCP protocol layer
-    // In SHM mode deregister application
-    XcpDeinit();
+    XcpDisconnect(); // Needs the running threads to flush the transmit queue
 
 #ifdef OPTION_SHM_MODE // SHM server shutdown
     if (!XcpShmIsXcpServer()) {
-        // Not XCP server: stop the shm background thread, then clean up, unmap but do not unlink the queue
+        // Not XCP server: stop the shm background thread, deregister the application, unmap but do not unlink the queue
         ShmServerShutdown_();
         return true;
     }
@@ -428,6 +425,10 @@ bool XcpEthServerShutdown(void) {
     join_thread(gXcpServer.receive_thread_handle);
     join_thread(gXcpServer.transmit_thread_handle);
 #endif
+
+    // Reset the XCP protocol layer, in SHM mode deregister the application
+    // Only after the threads are stopped, they access the XCP state, which may be unmapped in SHM mode
+    XcpDeinit();
 
     XcpEthTlShutdown();
     socketCleanup();
