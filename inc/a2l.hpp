@@ -48,9 +48,8 @@ namespace a2l {
 struct empty_type {};
 
 // RAII guard for execute-once pattern with optional mutex protection
-// Location parameter ensures each call site gets its own once_flag
-// Static members belong to the type, so each location is a different type which gets its own once_flag
-template <bool WithMutex = false, bool PerThread = false, int Location = 0> class A2lOnceGuard {
+// Each specialization owns its once state. The macros supply a unique Site type for each call site.
+template <bool WithMutex = false, bool PerThread = false, int Location = 0, typename Site = void> class A2lOnceGuard {
   private:
     inline static std::once_flag once_flag_;
     inline static std::conditional_t<WithMutex, std::mutex, empty_type> mutex_;
@@ -71,7 +70,7 @@ template <bool WithMutex = false, bool PerThread = false, int Location = 0> clas
 };
 
 // Specialization for per-thread execution
-template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Location> {
+template <bool WithMutex, int Location, typename Site> class A2lOnceGuard<WithMutex, true, Location, Site> {
   private:
     inline static std::conditional_t<WithMutex, std::mutex, empty_type> mutex_;
     std::conditional_t<WithMutex, std::unique_lock<std::mutex>, empty_type> lock_;
@@ -94,20 +93,25 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
 };
 
 // Enhanced convenience macros for C++ RAII-style once execution
-// Equivalent to the C macros A2lOnce(name)/A2lThreadOnce(name) in a2l.h, but take no name argument: the call site's
-// __LINE__ makes each A2lOnceGuard instantiation a distinct type with its own static flag, so uniqueness is automatic.
+// A local type in each lambda keeps the flags distinct even when different files use the same line number.
 
 /// Execute the following block exactly once, globally across all threads.
 /// Not thread-safe on its own: a concurrent second caller's std::call_once check is itself thread-safe, so exactly
 /// one caller enters the block, but nothing serializes the block's body against other, unrelated A2L registration
 /// activity on other threads - use A2lLock()/A2lUnlock() inside the block if that is needed.
 #define A2lOnce()                                                                                                                                                                  \
-    xcp::a2l::A2lOnceGuard<false, false, __LINE__> {}
+    [] {                                                                                                                                                                           \
+        struct Site;                                                                                                                                                               \
+        return xcp::a2l::A2lOnceGuard<false, false, __LINE__, Site>{};                                                                                                             \
+    }()
 /// Execute the following block exactly once per calling thread (unlike A2lOnce, does not block other threads and each
 /// thread runs the block independently on its first call). See the usage-example note above this section regarding
 /// the guard's internal mutex - it does not serialize the block's body.
 #define A2lThreadOnce()                                                                                                                                                            \
-    xcp::a2l::A2lOnceGuard<true, true, __LINE__> {}
+    [] {                                                                                                                                                                           \
+        struct Site;                                                                                                                                                               \
+        return xcp::a2l::A2lOnceGuard<true, true, __LINE__, Site>{};                                                                                                               \
+    }()
 
 // =============================================================================
 // Variadic template to create typedefs
@@ -134,7 +138,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
     [](auto type_ptr) {                                                                                                                                                            \
         using StructType = std::remove_pointer_t<decltype(type_ptr)>;                                                                                                              \
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
-        return xcp::a2l::A2lParameterComponentInfo<FieldType>(#field_name, (uint16_t)offsetof(StructType, field_name), 1, 1, comment, unit, min_value, max_value, NULL, NULL);     \
+        return xcp::a2l::A2lParameterComponentInfo<FieldType>(#field_name, offsetof(StructType, field_name), 1, 1, comment, unit, min_value, max_value, NULL, NULL);               \
     }
 
 // Multi dimensional parameters (curve, map, axis), auto-detect array dimensions (automatic size detection from type)
@@ -148,7 +152,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
         using ElementType = std::remove_reference_t<decltype(std::declval<StructType>().field_name[0])>;                                                                           \
         constexpr size_t x_dim = std::extent_v<FieldType, 0>;                                                                                                                      \
-        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, (uint16_t)offsetof(StructType, field_name), x_dim, 1, comment, unit, min_value, max_value, NULL,      \
+        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, offsetof(StructType, field_name), x_dim, 1, comment, unit, min_value, max_value, NULL,                \
                                                                 NULL);                                                                                                             \
     }
 /// Like A2L_CURVE_COMPONENT, but shares its axis with an A2L_AXIS_COMPONENT of the same typedef.
@@ -159,7 +163,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
         using ElementType = std::remove_reference_t<decltype(std::declval<StructType>().field_name[0])>;                                                                           \
         constexpr size_t x_dim = std::extent_v<FieldType, 0>;                                                                                                                      \
-        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, (uint16_t)offsetof(StructType, field_name), x_dim, 1, comment, unit, min_value, max_value, #axis,     \
+        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, offsetof(StructType, field_name), x_dim, 1, comment, unit, min_value, max_value, #axis,               \
                                                                 NULL);                                                                                                             \
     }
 /// 2-dimensional calibration map component (field_name must be a 2D array member); x_dim/y_dim are auto-detected. No
@@ -171,7 +175,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
         using ElementType = std::remove_reference_t<decltype(std::declval<StructType>().field_name[0][0])>;                                                                        \
         constexpr size_t x_dim = std::extent_v<FieldType, 0>;                                                                                                                      \
         constexpr size_t y_dim = std::extent_v<FieldType, 1>;                                                                                                                      \
-        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, (uint16_t)offsetof(StructType, field_name), x_dim, y_dim, comment, unit, min_value, max_value, NULL,  \
+        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, offsetof(StructType, field_name), x_dim, y_dim, comment, unit, min_value, max_value, NULL,            \
                                                                 NULL);                                                                                                             \
     }
 /// Like A2L_MAP_COMPONENT, but shares its axes with two A2L_AXIS_COMPONENT fields of the same typedef.
@@ -183,7 +187,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
         using ElementType = std::remove_reference_t<decltype(std::declval<StructType>().field_name[0][0])>;                                                                        \
         constexpr size_t x_dim = std::extent_v<FieldType, 0>;                                                                                                                      \
         constexpr size_t y_dim = std::extent_v<FieldType, 1>;                                                                                                                      \
-        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, (uint16_t)offsetof(StructType, field_name), x_dim, y_dim, comment, unit, min_value, max_value,        \
+        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, offsetof(StructType, field_name), x_dim, y_dim, comment, unit, min_value, max_value,                  \
                                                                 #x_axis, #y_axis);                                                                                                 \
     }
 /// Standalone axis component (field_name must be a 1D array member), usable as the shared axis of one or more
@@ -195,7 +199,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
         using ElementType = std::remove_reference_t<decltype(std::declval<StructType>().field_name[0])>;                                                                           \
         constexpr size_t x_dim = std::extent_v<FieldType, 0>;                                                                                                                      \
-        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, (uint16_t)offsetof(StructType, field_name), x_dim, 0, comment, unit, min_value, max_value, NULL,      \
+        return xcp::a2l::A2lParameterComponentInfo<ElementType>(#field_name, offsetof(StructType, field_name), x_dim, 0, comment, unit, min_value, max_value, NULL,                \
                                                                 NULL);                                                                                                             \
     }
 
@@ -207,7 +211,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
     [](auto type_ptr) {                                                                                                                                                            \
         using StructType = std::remove_pointer_t<decltype(type_ptr)>;                                                                                                              \
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
-        return xcp::a2l::A2lMeasurementComponentInfo<FieldType>(#field_name, (uint16_t)offsetof(StructType, field_name), 1, comment, unit);                                        \
+        return xcp::a2l::A2lMeasurementComponentInfo<FieldType>(#field_name, offsetof(StructType, field_name), 1, comment, unit);                                                  \
     }
 
 /// 1-dimensional array measurement component (field_name must be a 1D array member); dim is auto-detected.
@@ -218,7 +222,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
         using ElementType = std::remove_reference_t<decltype(std::declval<StructType>().field_name[0])>;                                                                           \
         constexpr size_t x_dim = std::extent_v<FieldType, 0>;                                                                                                                      \
-        return xcp::a2l::A2lMeasurementComponentInfo<ElementType>(#field_name, (uint16_t)offsetof(StructType, field_name), x_dim, comment, unit);                                  \
+        return xcp::a2l::A2lMeasurementComponentInfo<ElementType>(#field_name, offsetof(StructType, field_name), x_dim, comment, unit);                                            \
     }
 
 /// Nested-typedef component: field_name's own type was itself registered as an A2L typedef via a separate
@@ -231,7 +235,7 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
     [](auto type_ptr) {                                                                                                                                                            \
         using StructType = std::remove_pointer_t<decltype(type_ptr)>;                                                                                                              \
         using FieldType = decltype(StructType::field_name);                                                                                                                        \
-        return xcp::a2l::A2lTypedefComponentInfo<FieldType>(#field_name, type_name, (uint16_t)(dim), (uint16_t)offsetof(StructType, field_name));                                  \
+        return xcp::a2l::A2lTypedefComponentInfo<FieldType>(#field_name, type_name, (uint16_t)(dim), offsetof(StructType, field_name));                                            \
     }
 
 // Helper struct to hold typedef component information for parameter components

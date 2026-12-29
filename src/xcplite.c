@@ -123,7 +123,7 @@
 /* Max. size of an object referenced by an ODT entry XCP_MAX_ODT_ENTRY_SIZE may be limited  */
 /* Default 248 */
 #if defined(XCP_MAX_ODT_ENTRY_SIZE)
-#if (XCP_MAX_DTO_ENTRY_SIZE > 255)
+#if (XCP_MAX_ODT_ENTRY_SIZE > 255)
 #error "XCP_MAX_ODT_ENTRY_SIZE too large"
 #endif
 #else
@@ -151,11 +151,11 @@
 #endif
 
 /* Check length of of names with null termination must be even*/
-#if XCP_EPK_MAX_LENGTH & 1 == 0 || XCP_EPK_MAX_LENGTH >= 128
+#if (XCP_EPK_MAX_LENGTH & 1) == 0 || XCP_EPK_MAX_LENGTH >= 128
 #error "XCP_EPK_MAX_LENGTH must be <128 and odd for null termination"
 #endif
 
-#if XCP_MAX_EVENT_NAME & 1 == 0 || XCP_MAX_EVENT_NAME >= 128
+#if (XCP_MAX_EVENT_NAME & 1) == 0 || XCP_MAX_EVENT_NAME >= 128
 #error "XCP_MAX_EVENT_NAME must be <128 and odd for null termination"
 #endif
 
