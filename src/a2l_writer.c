@@ -181,13 +181,13 @@ static const char *gA2lIfDataProtocolLayer = // Parameter: XCP_PROTOCOL_LAYER_VE
     ;
 
 //----------------------------------------------------------------------------------
-static const char *gA2lIfDataBeginDAQ = // Parameter: %u max event, %s timestamp unit
+static const char *gA2lIfDataBeginDAQ = // Parameter: %u max event, %X timestamp ticks, %s timestamp unit
     "/begin DAQ\n"
     "DYNAMIC 0 %u 0 OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE IDENTIFICATION_FIELD_TYPE_RELATIVE_BYTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xF8 OVERLOAD_INDICATION_PID"
 #ifdef XCP_ENABLE_DAQ_PRESCALER
     " PRESCALER_SUPPORTED"
 #endif
-    "\n/begin TIMESTAMP_SUPPORTED 0x1 SIZE_DWORD %s TIMESTAMP_FIXED /end TIMESTAMP_SUPPORTED\n";
+    "\n/begin TIMESTAMP_SUPPORTED 0x%X SIZE_DWORD %s TIMESTAMP_FIXED /end TIMESTAMP_SUPPORTED\n";
 
 // ... Event list follows, before EndDaq
 
@@ -307,7 +307,7 @@ static void A2lCreate_IF_DATA_DAQ(const char *project_name) {
 
     // Event list in A2L file (if event info by XCP is not active)
     uint16_t eventCount = XcpGetEventCount();
-    fprintf(gA2lFile, gA2lIfDataBeginDAQ, eventCount, XCP_TIMESTAMP_UNIT_S);
+    fprintf(gA2lFile, gA2lIfDataBeginDAQ, eventCount, (unsigned)XCP_TIMESTAMP_TICKS, XCP_TIMESTAMP_UNIT_S);
     for (uint32_t id = 0; id < eventCount; id++) {
 
         // Convert cycle time to ASAM XCP IF_DATA coding time cycle and time unit
