@@ -48,9 +48,8 @@ namespace a2l {
 struct empty_type {};
 
 // RAII guard for execute-once pattern with optional mutex protection
-// Location parameter ensures each call site gets its own once_flag
-// Static members belong to the type, so each location is a different type which gets its own once_flag
-template <bool WithMutex = false, bool PerThread = false, int Location = 0> class A2lOnceGuard {
+// Each specialization owns its once state. The macros supply a unique Site type for each call site.
+template <bool WithMutex = false, bool PerThread = false, int Location = 0, typename Site = void> class A2lOnceGuard {
   private:
     inline static std::once_flag once_flag_;
     inline static std::conditional_t<WithMutex, std::mutex, empty_type> mutex_;
@@ -71,7 +70,7 @@ template <bool WithMutex = false, bool PerThread = false, int Location = 0> clas
 };
 
 // Specialization for per-thread execution
-template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Location> {
+template <bool WithMutex, int Location, typename Site> class A2lOnceGuard<WithMutex, true, Location, Site> {
   private:
     inline static std::conditional_t<WithMutex, std::mutex, empty_type> mutex_;
     std::conditional_t<WithMutex, std::unique_lock<std::mutex>, empty_type> lock_;
@@ -94,20 +93,25 @@ template <bool WithMutex, int Location> class A2lOnceGuard<WithMutex, true, Loca
 };
 
 // Enhanced convenience macros for C++ RAII-style once execution
-// Equivalent to the C macros A2lOnce(name)/A2lThreadOnce(name) in a2l.h, but take no name argument: the call site's
-// __LINE__ makes each A2lOnceGuard instantiation a distinct type with its own static flag, so uniqueness is automatic.
+// A local type in each lambda keeps the flags distinct even when different files use the same line number.
 
 /// Execute the following block exactly once, globally across all threads.
 /// Not thread-safe on its own: a concurrent second caller's std::call_once check is itself thread-safe, so exactly
 /// one caller enters the block, but nothing serializes the block's body against other, unrelated A2L registration
 /// activity on other threads - use A2lLock()/A2lUnlock() inside the block if that is needed.
 #define A2lOnce()                                                                                                                                                                  \
-    xcp::a2l::A2lOnceGuard<false, false, __LINE__> {}
+    [] {                                                                                                                                                                           \
+        struct Site;                                                                                                                                                               \
+        return xcp::a2l::A2lOnceGuard<false, false, __LINE__, Site>{};                                                                                                             \
+    }()
 /// Execute the following block exactly once per calling thread (unlike A2lOnce, does not block other threads and each
 /// thread runs the block independently on its first call). See the usage-example note above this section regarding
 /// the guard's internal mutex - it does not serialize the block's body.
 #define A2lThreadOnce()                                                                                                                                                            \
-    xcp::a2l::A2lOnceGuard<true, true, __LINE__> {}
+    [] {                                                                                                                                                                           \
+        struct Site;                                                                                                                                                               \
+        return xcp::a2l::A2lOnceGuard<true, true, __LINE__, Site>{};                                                                                                               \
+    }()
 
 // =============================================================================
 // Variadic template to create typedefs
