@@ -54,52 +54,34 @@ fn set_udp_recv_buffer_size(socket: &UdpSocket) {
 
 impl XcpClient {
     //------------------------------------------------------------------------
-    // Helper function for socket receive
-    async fn socket_receive(socket: &XcpSocket, buf: &mut [u8]) -> Result<(usize, Option<SocketAddr>), std::io::Error> {
+    // TCP progress is kept by the receive task across select! iterations.
+    async fn read_tcp_buffer(stream: &TcpStream, buf: &mut [u8], bytes_read: &mut usize) -> std::io::Result<()> {
+        while *bytes_read < buf.len() {
+            stream.readable().await?;
+            match stream.try_read(&mut buf[*bytes_read..]) {
+                Ok(0) => return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Connection closed")),
+                Ok(n) => *bytes_read += n,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
+    async fn socket_receive(socket: &XcpSocket, buf: &mut [u8], tcp_bytes_read: &mut usize) -> Result<(usize, Option<SocketAddr>), std::io::Error> {
         match socket {
             XcpSocket::Udp(udp_socket) => udp_socket.recv_from(buf).await.map(|(size, addr)| (size, Some(addr))),
             XcpSocket::Tcp(tcp_stream) => {
-                let mut header = [0u8; 4];
-                let mut bytes_read = 0;
-                while bytes_read < 4 {
-                    tcp_stream.readable().await?;
-                    match tcp_stream.try_read(&mut header[bytes_read..]) {
-                        Ok(n) => {
-                            bytes_read += n;
-                            if n == 0 {
-                                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Connection closed"));
-                            }
-                        }
-                        Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            continue;
-                        }
-                        Err(e) => return Err(e),
-                    }
-                }
+                Self::read_tcp_buffer(tcp_stream, &mut buf[..4], tcp_bytes_read).await?;
 
-                let len = header[0] as usize + ((header[1] as usize) << 8);
+                let len = u16::from_le_bytes([buf[0], buf[1]]) as usize;
                 if len == 0 || len > buf.len() - 4 {
                     return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid XCP header length: {}", len)));
                 }
-                buf[0..4].copy_from_slice(&header);
-                let mut bytes_read = 0;
-                while bytes_read < len {
-                    tcp_stream.readable().await?;
-                    match tcp_stream.try_read(&mut buf[4 + bytes_read..4 + len]) {
-                        Ok(n) => {
-                            bytes_read += n;
-                            if n == 0 {
-                                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Connection closed"));
-                            }
-                        }
-                        Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            continue;
-                        }
-                        Err(e) => return Err(e),
-                    }
-                }
-
-                Ok((len + 4, None))
+                let size = len + 4;
+                Self::read_tcp_buffer(tcp_stream, &mut buf[..size], tcp_bytes_read).await?;
+                *tcp_bytes_read = 0;
+                Ok((size, None))
             }
         }
     }
@@ -119,6 +101,7 @@ impl XcpClient {
         let mut ctr_lost: u32 = 0;
 
         let mut buf: [u8; 8000] = [0; 8000];
+        let mut tcp_bytes_read = 0;
         let mut task_control: Option<XcpTaskControl> = None;
 
         loop {
@@ -155,7 +138,7 @@ impl XcpClient {
                 } // rx_daq_decoder.recv
 
                 // Handle the data from socket
-                res = Self::socket_receive(&socket, &mut buf) => {
+                res = Self::socket_receive(&socket, &mut buf, &mut tcp_bytes_read) => {
                     trace!("receive_task: socket receive res={:?}, buf={:?}", res, buf[..12].to_vec());
                     match res {
                         Ok((size, _addr)) => {
@@ -525,5 +508,110 @@ impl XcpClient {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+    use tokio::sync::mpsc;
+
+    const FRAME: &[u8] = &[3, 0, 1, 0, 0xFF, 0, 0];
+    const NEXT_FRAME: &[u8] = &[1, 0, 2, 0, 0xFF];
+
+    async fn tcp_pair() -> (XcpSocket, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+        let (peer, _) = listener.accept().await.unwrap();
+        peer.set_nodelay(true).unwrap();
+        (XcpSocket::Tcp(Arc::new(stream)), peer)
+    }
+
+    async fn cancel_receive(socket: &XcpSocket, buf: &mut [u8], bytes_read: &mut usize, pending: &[u8]) {
+        let XcpSocket::Tcp(stream) = socket else { unreachable!() };
+        let mut prefix = [0; FRAME.len()];
+        loop {
+            let available = stream.peek(&mut prefix[..pending.len()]).await.unwrap();
+            assert_ne!(available, 0, "peer closed before sending the prefix");
+            if available == pending.len() {
+                assert_eq!(&prefix[..available], pending);
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+
+        let (tx_control, mut rx_control) = mpsc::channel(1);
+        tx_control.try_send(XcpTaskControl { connected: true, running: true }).unwrap();
+        select! {
+            biased;
+            result = XcpClient::socket_receive(socket, buf, bytes_read) => {
+                panic!("incomplete frame was returned: {result:?}");
+            }
+            _ = rx_control.recv() => {}
+        }
+    }
+
+    async fn assert_receive_resumes(splits: impl IntoIterator<Item = usize>) {
+        let (socket, mut peer) = tcp_pair().await;
+        let mut buf = [0; 32];
+        let mut bytes_read = 0;
+        let mut sent = 0;
+
+        for split in splits {
+            let chunk = &FRAME[sent..split];
+            peer.write_all(chunk).await.unwrap();
+            cancel_receive(&socket, &mut buf, &mut bytes_read, chunk).await;
+            assert_eq!(bytes_read, split, "TCP read offset after cancellation");
+            sent = split;
+        }
+
+        peer.write_all(&FRAME[sent..]).await.unwrap();
+        peer.write_all(NEXT_FRAME).await.unwrap();
+        for expected in [FRAME, NEXT_FRAME] {
+            let (size, _) = XcpClient::socket_receive(&socket, &mut buf, &mut bytes_read).await.unwrap();
+            assert_eq!(&buf[..size], expected, "last split at byte {sent}");
+            assert_eq!(bytes_read, 0, "TCP read offset after a complete frame");
+        }
+    }
+
+    #[tokio::test]
+    async fn tcp_receive_resumes_after_daq_control_update() {
+        timeout(Duration::from_secs(5), async {
+            for split in 1..FRAME.len() {
+                assert_receive_resumes([split]).await;
+            }
+        })
+        .await
+        .expect("TCP receive cancellation test timed out");
+    }
+
+    #[tokio::test]
+    async fn tcp_receive_resumes_after_repeated_daq_control_updates() {
+        timeout(Duration::from_secs(5), assert_receive_resumes(1..FRAME.len()))
+            .await
+            .expect("repeated TCP receive cancellation test timed out");
+    }
+
+    #[tokio::test]
+    async fn tcp_receive_reports_eof_after_partial_frame() {
+        timeout(Duration::from_secs(5), async {
+            for split in 1..FRAME.len() {
+                let (socket, mut peer) = tcp_pair().await;
+                let mut buf = [0; 32];
+                let mut bytes_read = 0;
+                peer.write_all(&FRAME[..split]).await.unwrap();
+                cancel_receive(&socket, &mut buf, &mut bytes_read, &FRAME[..split]).await;
+                assert_eq!(bytes_read, split, "TCP read offset before EOF");
+
+                peer.shutdown().await.unwrap();
+                let error = XcpClient::socket_receive(&socket, &mut buf, &mut bytes_read).await.unwrap_err();
+                assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof, "split at byte {split}");
+            }
+        })
+        .await
+        .expect("partial TCP frame EOF test timed out");
     }
 }
