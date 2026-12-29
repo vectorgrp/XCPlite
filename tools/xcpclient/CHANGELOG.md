@@ -14,6 +14,7 @@ xcpclient is released together with XCPlite. Each entry names the xcpclient vers
 - New `Session::modified_parameters`: the names of the calibration parameters which do not have their default value.
 - New `Session::freeze_parameters`: the target stores its working pages permanently, they are the default values from its next start on (`SET_SEGMENT_MODE`, `SET_REQUEST` `STORE_CAL`). `Session::can_freeze`: the target supports it.
 - Support targets built with `OPTION_CAL_SEGMENTS_SINGLE_PAGE`.
+- TCP: a frame received in several parts was lost, when the DAQ tick or a DAQ start/stop interrupted the reception. The measurement stopped or got no more data.
 
 ## [4.4.0]
 

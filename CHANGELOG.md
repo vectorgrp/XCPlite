@@ -25,6 +25,7 @@ Configuration:
 
 Pull requests:
 - Fix build.sh install paths containing spaces (#158)
+- Fix xcpclient TCP frame loss on receive cancellation (#159)
 - Report calibration persistence failures on file close (#160)
 - Handle allocation failures in queue32 (#161)
 - Fix FreeRTOS clock scaling at non-divisor tick rates (#162)
