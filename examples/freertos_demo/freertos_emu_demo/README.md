@@ -58,7 +58,7 @@ Key settings for the POSIX simulator:
 
 These values are deliberately large for comfortable POSIX development. When porting to a
 microcontroller, reduce `configMINIMAL_STACK_SIZE` and `configTOTAL_HEAP_SIZE` to match
-available SRAM (see [Porting to a target](#porting-to-a-target)).
+available SRAM (see [Configuration and Memory Consumption](../README.md#configuration-and-memory-consumption)).
 
 
 

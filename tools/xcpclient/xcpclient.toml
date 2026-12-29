@@ -26,9 +26,9 @@ port = 5555
 # If port is omitted, the OS assigns a free port.
 bind_addr = "0.0.0.0"
 
-# Protocol selection: exactly one of tcp / udp should be true
-tcp = true
-udp = false
+# Protocol selection: set only one of tcp / udp to true, UDP is used if none is true
+tcp = false
+udp = true
 
 # XCP connect mode byte (sent in the CONNECT command)
 connect_mode = 0

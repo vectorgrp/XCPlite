@@ -96,7 +96,7 @@ A timestamp is only useful if the tool knows which clock produced it. XCP theref
 - **Timestamp pairs as event.** The target transmits pairs of timestamps, captured precisely at the same moment: one from its event sampling clock and one from a clock which is synchronized with the tool by gPTP or PTP. From these pairs the tool correlates offset and drift.
 - **Clock description.** With `TIME_CORRELATION_PROPERTIES` the target describes its clocks: a unique identifier of the clock, its epoch (TAI, UTC or arbitrary), its quality (stratum level), and whether it is synchronized to a grandmaster clock, for example by PTP, and to which one. Two devices which report the same grandmaster are in the same time domain, their timestamps can be compared directly.
 
-So XCP has two ways to bring several clocks together: correlate them afterwards in the tool, or synchronize them beforehand and tell the tool that they are synchronized. Both are part of the protocol. What XCPlite implements of this is listed in [6.8](#68-clocks-in-xcplite).
+So XCP has two ways to bring several clocks together: correlate them afterwards in the tool, or synchronize them beforehand and tell the tool that they are synchronized. Both are part of the protocol. What XCPlite implements of this is listed in [6.5](#65-clocks-in-xcplite).
 
 ### 2.4 What XCP does not record
 
@@ -268,7 +268,7 @@ XCPlite therefore triggers events without waiting: the transmit queue is lock-fr
 
 This is a real conflict, and it is one of principle. A requirement of the kind "the samples of this event are in time order" cannot be fulfilled across threads without a common point at which the threads are put in order. Any such point couples the threads. Inside one thread there is no conflict, the order is given.
 
-The OTel specification require that the API is safe to use from several threads at the same time. They do not require that it never blocks.
+The OTel specification requires that the API is safe to use from several threads at the same time. It does not require that it never blocks.
 
 ### 5.6 What OpenTelemetry says about time
 
@@ -315,7 +315,7 @@ In the [thread_context_demo](../examples/thread_context_demo/README.md), two sig
 
 Spans add a second time series per context: which section of code the identity is executing, recorded on the event `<context>.spans`, see [6.3](#63-what-is-taken-from-otel). `xcpclient --perfetto` shows each context as a process with its span track and its signals.
 
-The same mechanism also removes the concurrency problem of [6.4](#64-several-threads-on-one-event) for these events: two instances in two threads no longer share an event. The problem remains only where one context is executed by several threads at the same time. It was found with the span event of a context, which all spans of the context share, when the span integration and the Perfetto export of `xcpclient` were built. [6.4](#64-several-threads-on-one-event) to [6.7](#67-the-decision-and-the-rule) describe it.
+The same mechanism also removes the concurrency problem of [6.4](#64-several-threads-on-one-event) for these events: two instances in two threads no longer share an event. The problem remains only where one context is executed by several threads at the same time. All spans of a context share its span event, so it is affected as well.
 
 ### 6.2 Splitting in the target or in the tool
 
@@ -336,7 +336,7 @@ Both give consistent time series. The id and the values are copied in the same s
 | Bandwidth and target CPU | For the selected instances | Always for all instances |
 | Knowledge needed in the tool | Nothing beyond the A2L file | Which signal is the id, for which events it applies, which name belongs to which id |
 | Standard XCP tool, data logger, measurement file | One channel per instance, works unchanged | One mixed channel. Splitting needs post-processing or a tool which knows the convention |
-| Timestamps in the stream | In order per event, as long as a context is executed by one thread at a time ([6.7](#67-the-decision-and-the-rule)) | The shared event is triggered by all threads, so the stream has declining timestamps ([6.4](#64-several-threads-on-one-event)). After the split, each series is in order again if a context is executed by one thread at a time. But the tool has to accept the declines before it splits |
+| Timestamps in the stream | In order per event, as long as a context is executed by one thread at a time ([6.4](#64-several-threads-on-one-event)) | The shared event is triggered by all threads, so the stream has declining timestamps ([6.4](#64-several-threads-on-one-event)). After the split, each series is in order again if a context is executed by one thread at a time. But the tool has to accept the declines before it splits |
 | Per instance online in the tool: display, trigger conditions, limits | Ordinary signals | Only in a tool which splits |
 | Cost at the code location | Look up the event of the current context in a small array, create it at the first execution in a context | Copy the id |
 
@@ -347,7 +347,7 @@ Evaluation of the arguments:
 - **Where does the tool get the knowledge from?** Not from the A2L file. XCPlite writes no such information, and no A2L construct for "this measurement partitions the samples of this event" is known to the authors (the ASAM text was not consulted, see [7](#7-sources-and-limits-of-this-document)). It needs a naming convention, a vendor-specific extension or a configuration outside the A2L file, and each tool has to implement it.
 - **A standard tool or a logger cannot do it.** True. A tool which records one channel per measurement records the mixed series, and the split moves into post-processing: no per-instance display, trigger or limit during the measurement. It is even worse: the shared event has declining timestamps. A tool which takes a decline for a wrap around of the 32 bit timestamp corrupts the time axis of all instances, before any split could happen.
 
-XCPlite uses both, for different dimensions. The instance is split in the target: each context has its own events. The thread within a context is split in the tool: with `OPTION_DAQ_SPAN_THREAD` the span event carries a thread index, and `xcpclient --perfetto` sorts the spans into one track per thread, found by the naming convention `<context>.thread` which only `xcpclient` knows. This is acceptable there, because the thread is a secondary dimension, its consumer is `xcpclient` itself, and the recommended use, one thread per context at a time, does not need it ([6.7](#67-the-decision-and-the-rule)).
+XCPlite uses both, for different dimensions. The instance is split in the target: each context has its own events. The thread within a context is split in the tool: with `OPTION_DAQ_SPAN_THREAD` the span event carries a thread index, and `xcpclient --perfetto` sorts the spans into one track per thread, found by the naming convention `<context>.thread` which only `xcpclient` knows. This is acceptable there, because the thread is a secondary dimension, its consumer is `xcpclient` itself, and the recommended use, one thread per context at a time, does not need it ([6.4](#64-several-threads-on-one-event)).
 
 The conclusion: splitting in the tool saves events in the target and moves the work into the tool, which then has to know a convention that the A2L file does not carry. Splitting in the target costs events and memory in the target, and the result is plain XCP: any tool shows one time series per instance with nothing more than the A2L file. Because the goal is the time series in standard tools, XCPlite splits in the target and pays with the event budget.
 
@@ -370,8 +370,10 @@ The mechanics (thread-local current context, capture and attach for a new thread
 
 ### 6.4 Several threads on one event
 
-Triggering an event consists of two steps: take the timestamp, then reserve a place in the transmit queue. The place in the queue decides the order in the stream to the tool. Between the two steps, a thread can be overtaken.
-This can happen wherever several threads trigger the **same event** at the same time. Without contexts, this is the normal case for code which is executed for several instances in several threads, and it comes on top of the mixed values ([6.1 (#61-the-motivation-a-time-series-per-identity)). With contexts, each instance has its own events, and the problem is reduced to one context executed by several threads at once. For a span event that means several threads working in the same context at once.
+Triggering an event consists of two steps: take the timestamp, then reserve a place in the transmit queue. The place in the queue decides the order in the stream to the tool. Between the two steps, a thread can be overtaken. The timestamps in the stream then decline, although each timestamp is correct.
+
+This can happen wherever several threads trigger the **same event** at the same time. Without contexts, this is the normal case for code which is executed for several instances in several threads, and it comes on top of the mixed values ([6.1](#61-the-motivation-a-time-series-per-identity)). With contexts, each instance has its own events, and the problem is reduced to one context executed by several threads at once. For a span event that means several threads working in the same context at once.
+
 XCPlite does not put the threads of a context in order. A span takes the clock and `TriggerSpanEvent` triggers the event with this timestamp, no thread ever waits for another one, and the context has no shared mutable state for this.
 
 The rule which follows:
@@ -391,7 +393,7 @@ The same holds for a context-aware event (`DaqEventCtxVar`) triggered by several
 
 How other XCP tools react to a declining timestamp is not tested.
 
-### 6.8 Clocks in XCPlite
+### 6.5 Clocks in XCPlite
 
 | Topic | XCPlite |
 |---|---|

@@ -207,7 +207,7 @@ New options:
 | `--mcp-http [ADDR]` | Run as MCP server on Streamable HTTP, default `127.0.0.1:8555`, endpoint `/mcp` | Phase 3 |
 | `--mcp-token <TOKEN>` | HTTP only: require `Authorization: Bearer <TOKEN>` | Later |
 
-In MCP mode the existing options and the config file (`--config xcpclient.toml`) are the **defaults of the tool arguments**: `--dest-addr`, `--port`, `--udp`/`--tcp`, `--bind-addr`, `--a2l`, `--elf`, `--default-event`, `--trace-auto`. `--max-struct-array` applies to every description the server loads or creates (`xcp_connect`, `xcp_load_a2l`, `xcp_create_a2l`). With `xcpclient --mcp --dest-addr 192.168.0.206 --udp`, the sentence "connect to the target" is enough. Without `--udp` or `--tcp` the default protocol is UDP, not TCP as on the command line. The options which trigger an action on the command line (`--mea`, `--cal`, `--list-*`, `--upload-*`, `--create-a2l`, `--test`, `--time`, the output files and others) are rejected together with `--mcp`.
+In MCP mode the existing options and the config file (`--config xcpclient.toml`) are the **defaults of the tool arguments**: `--dest-addr`, `--port`, `--udp`/`--tcp`, `--bind-addr`, `--a2l`, `--elf`, `--default-event`, `--trace-auto`. `--max-struct-array` applies to every description the server loads or creates (`xcp_connect`, `xcp_load_a2l`, `xcp_create_a2l`). With `xcpclient --mcp --dest-addr 192.168.0.206 --udp`, the sentence "connect to the target" is enough. Without `--udp` or `--tcp` the default protocol is UDP, as on the command line. The options which trigger an action on the command line (`--mea`, `--cal`, `--list-*`, `--upload-*`, `--create-a2l`, `--test`, `--time`, the output files and others) are rejected together with `--mcp`.
 
 Logging goes to stderr in both modes, at the level given with `--log-level`. Hosts show or store the stderr of a stdio server (Claude Code: in its MCP log). In stdio mode stdout is redirected to stderr for the whole process, see 8.3.
 
@@ -890,7 +890,7 @@ Phase 1 is implemented with the recommendations of 2, 3, 6, 7 and 8.
 
 | | Decision | Options | Recommendation |
 |---|---|---|---|
-| 2 | Protocol when the user does not say UDP or TCP | (a) UDP. (b) TCP, as the command line today (with a warning). (c) Try TCP, then UDP | (a). The XCPlite examples default to UDP (`OPTION_USE_TCP false`). A wrong guess costs 3 s and gives an error which names the protocol |
+| 2 | Protocol when the user does not say UDP or TCP | (a) UDP. (b) TCP. (c) Try TCP, then UDP | (a). The XCPlite examples default to UDP (`OPTION_USE_TCP false`). A wrong guess costs 3 s and gives an error which names the protocol |
 | 3 | After a lost connection | (a) State `disconnected`, reconnect only by `xcp_connect`. (b) Automatic reconnect | (a), see 4.6. With (b) the server fights with CANape for a UDP target |
 | 6 | Result format | (a) Text only. (b) Text and `structuredContent` with an `outputSchema` per tool | (a) for phases 1 and 2. Line oriented text needs fewer tokens than JSON and is what the model reads. (b) is useful when scripts use the MCP server as an automation API, the typed results of 8.2 make it a small addition |
 | 7 | Cargo feature | (a) `mcp` in the default features. (b) Optional, `cargo install --features mcp` | **Decided: (b).** The default build stays without the MCP dependencies (rmcp, schemars) and builds faster, noticeable on the Pi. The MCP mode needs `--features mcp` |

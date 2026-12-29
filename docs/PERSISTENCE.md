@@ -1,7 +1,5 @@
 # Persistence in XCPlite
 
-22\. Dez. 2026 · @Rainer Zaiser
-
 ## Overview
 
 Persistence in XCPlite is a binary file, `<project>_<epk>.bin`, which makes a restart of the application look like the previous run to the XCP tool: the same event ids, calibration segment numbers and context ids, and the calibration data frozen in an earlier session as default pages. This is what allows to generate the A2L file only once per EPK. It needs a file system.
@@ -37,43 +35,13 @@ Without persistence, event ids and segment numbers are the creation order of the
 
 Without built-in calibration segments (`OPTION_CAL_SEGMENTS` off) the application implements the freeze with `ApplXcpRegisterFreezeCalCallback`.
 
-## Summary
+## Default page and working page
 
-Calibration persistence in XCPlite (`OPTION_ENABLE_PERSISTENCE`) loads the `.bin` file into the reference (default) page of each calibration segment, not into the working page. The option that chose between working page and reference page persistence, `OPTION_CAL_REFERENCE_PAGE_PERSISTENCE`, was removed in V2.0.1 and no trace of it is left in `src`, `inc`, `docs` or `examples`. A static default page given to `XcpCreateCalSeg` is therefore ignored whenever a matching `.bin` exists.
+The page data of the `.bin` file is loaded into the default page of a calibration segment, the working page is initialized as a copy of it. The static default page given to `XcpCreateCalSeg` is ignored whenever the segment is in the file.
 
-## Current behaviour
+An application whose default page comes from the command line or is calculated at startup should therefore run without persistence (`XCP_MODE_LOCAL`, `A2L_MODE_WRITE_ALWAYS`). With persistence, these values apply on the first start of an EPK only.
 
-The persisted data always becomes the default page of the next session; the working page is a copy of it.
+## Limitations
 
-1. **Startup:** the persistence loader creates each segment from the `.bin` as a preloaded segment (`XcpCreateCalSegPreloaded`). `XcpInitCalSeg_` in `src/cal.c` reads the page data with `fread(CalSegDefaultPage(c), ...)`, commented as reference page persistence.
-2. **Working page:** `CalSegRcuInit` initializes the working page from that default page.
-3. **Application call:** `XcpCreateCalSeg(name, &default_page, size)` finds the preloaded segment and returns it. The static default page of the application is not used; the log only says that a different persisted default page was loaded.
-4. **Saving:** `XcpBinWrite` (at A2L finalization) writes the default pages, `XcpFreeze` later writes the active page, normally the working page. The written page is the default page of the next session.
-
-With `OPTION_CAL_SEGMENTS_ABS` (absolute addressing of calibration segments, address extension 0) loading from the file is not implemented: `XcpInitCalSeg_` asserts, next to a TODO about working page persistence.
-
-## History of OPTION\_CAL\_REFERENCE\_PAGE\_PERSISTENCE
-
-Up to V2.0.0 working page persistence was the default and the option switched to reference page persistence; since V2.0.1 only reference page persistence exists.
-
-| Version | Commit | Change |
-| --- | --- | --- |
-| V2.0.1 | 5608cd27 | `OPTION_CAL_REFERENCE_PAGE_PERSISTENCE` and `XCP_ENABLE_REFERENCE_PAGE_PERSISTENCE` removed, `OPTION_CAL_PERSISTENCE` renamed to `OPTION_ENABLE_PERSISTENCE`; reference page persistence is the only behaviour |
-| V1.0.0 | a94e834f | `OPTION_CAL_REFERENCE_PAGE_PERSISTENCE` added (commented out, so off by default) |
-
-Before V2.0.1 (`src/xcpLite.c`):
-
-- **Default, working page persistence:** a preloaded page became the XCP working page and the ECU working page; the static default page of the application stayed the reference page.
-- **With the option, reference page persistence:** the loaded data was the reference page, the working page a copy of it. It required segment relative addressing (`#error` with absolute addressing on address extension 0).
-
-## Consequence for audio\_demo
-
-`audio_demo` runs without persistence (`XCP_MODE_LOCAL`, `A2L_MODE_WRITE_ALWAYS`), so the command line options `--wave`, `--freq` and `--ampl` are the default page of the calibration segment `tone` on every start. With persistence they would apply only on the first start: from then on the `.bin` provides the default page. Switching to the default page or reinitializing the working page restores the command line values. Side effect: the A2L file is `audio_demo.a2l`, written on every start, and there is no `.bin`.
-
-Working page persistence would allow both, a default page from the code or command line and a persisted working page, but it is not available since V2.0.1.
-
-## Open points
-
-- [ ] `XcpBinWrite` writes the default pages (`XCP_CALPAGE_DEFAULT_PAGE`): calibrations made before `A2lFinalize`, with `A2L_MODE_FINALIZE_ON_CONNECT`, are not in the new file until they are frozen.
-- [ ] Loading persisted data with `OPTION_CAL_SEGMENTS_ABS` is not implemented (assert and TODO in `XcpInitCalSeg_`).
-- [ ] Decide whether working page persistence should come back as an option, for applications whose default page comes from code or command line.
+- `XcpBinWrite` writes the default pages. With `A2L_MODE_FINALIZE_ON_CONNECT`, calibrations made before `A2lFinalize` are not in the new file until they are frozen.
+- Loading calibration data with `OPTION_CAL_SEGMENTS_ABS` is not implemented (assert in `XcpInitCalSeg_`).

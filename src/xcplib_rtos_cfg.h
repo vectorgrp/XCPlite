@@ -129,7 +129,7 @@
 // Adjust OPTION_DAQ_MEM_SIZE and OPTION_DAQ_EVENT_COUNT to your application
 // In maximum fragmentation, each measurement value needs 6 bytes DAQ list memory
 #undef OPTION_DAQ_MEM_SIZE
-#define OPTION_DAQ_MEM_SIZE (512 * 6) // 4 KB for XCP DAQ tables
+#define OPTION_DAQ_MEM_SIZE (512 * 6) // 3 KB for XCP DAQ tables
 #undef OPTION_DAQ_EVENT_COUNT
 #define OPTION_DAQ_EVENT_COUNT 16
 

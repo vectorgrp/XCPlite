@@ -100,7 +100,7 @@ src/xcpethtl.c/.h               Ethernet transport layer (packet framing)
 src/xcpshmserver.h, src/shm.c/.h   Shared-memory transport layer (SHM configuration only)
 src/queue*.c                    Lock-free/mutex transmit queue implementations (see below)
 src/cal.c/.h                    Calibration segment RCU implementation (page switching, locks)
-src/ctx.c/.h                    Context list and span names (OPTION_DAQ_CONTEXT_LIST, default and shm configuration only), C++ API in inc/xcplib_context.hpp; span names at link time in section xcp_spans (OPTION_DAQ_SPAN_SECTION_REGISTRATION) or in a runtime list
+src/ctx.c/.h                    Context list and span names (OPTION_DAQ_CONTEXT_LIST, off by default, available in the default and shm configuration only), C++ API in inc/xcplib_context.hpp; span names at link time in section xcp_spans (OPTION_DAQ_SPAN_SECTION_REGISTRATION) or in a runtime list
 src/namelist.c/.h               Generic lock-free and wait-free indexed list of named entries, used for the context list and the runtime span name list, see docs/NAMELIST.md
 src/a2l.c, src/a2l_writer.c     Runtime A2L file generation
 src/persistence.c/.h            Binary (.bin) parameter/event persistence across restarts

@@ -45,6 +45,8 @@ If CANape cannot connect, verify the IP address in
 
 ## Recording with xcpclient and viewing in Lichtblick
 
+Needs a library built with `OPTION_DAQ_VLSD`, see [Variable length point cloud](#variable-length-point-cloud-vlsd).
+
 ```bash
 xcpclient --tcp --dest-addr 127.0.0.1:5555 --upload-a2l --mea point_count foxglove_point_cloud --time 10 --mcap point_cloud.mcap
 ```
@@ -81,6 +83,7 @@ To add a source, implement `PointSource` in its own files, register its calibrat
 
 `foxglove_point_cloud` holds the current points as a `foxglove::PointCloud` message in CDR encoding, with a 32 bit length field in front. It is registered with `A2L_MEAS_VLSD` in the event `point_cloud`, the A2L file gets the measurement `foxglove_point_cloud.length` and the `BLOB` `foxglove_point_cloud` with the Foxglove IDL.
 An XCP client with VLSD support transfers only the current points per event, other clients measure the maximum size.
+xcpclient needs a library built with `OPTION_DAQ_VLSD` (`src/xcplib_cfg.h`, off by default) to measure it.
 The timestamp of the message is the DAQ timestamp of the event. See [VLSD DAQ lists](../../docs/VLSD.md), chapter 4.2.
 The point cloud is limited to 16384 points (16 bytes each, 262400 bytes), below the VLSD capacity of the XCP server at MTU 1500 (366452 bytes, docs/VLSD.md chapter 7). Additional points are dropped. The default lidar simulation has 16 rings with 720 columns (11520 rays, about 10700 points with a return).
 

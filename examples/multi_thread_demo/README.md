@@ -33,7 +33,10 @@ with the area of `mandelbrot.x`, `mandelbrot.y` and `mandelbrot.width` and conti
 `mandelbrot.png` is written for the first image. Each image is compressed to JPEG (800 x 600) and streamed as Motion JPEG video by
 an HTTP server on port 8081.
 
-The uncompressed image (`pixels`, 1.92 MB) and the compressed image (`jpeg`, a buffer of 256 KB) can be measured with XCP. The compressed image can be measured with the OPTION_MTU 8000 only. The default settings in `src/xcplib_cfg.h` (OPTION_MTU 1500 and about 7 KB DAQ memory) are not sufficient. The uncompressed image needs about 50 KB DAQ memory. Both need the maximum DTO size set in the current default configuration (`XCPTL_MAX_DTO_SIZE = (XCPTL_MAX_SEGMENT_SIZE - 8)` ). An array has to fit into one DAQ list of at most 251 ODTs, with `XCPTL_MAX_DTO_SIZE` 1024 this is 256016 bytes.
+The compressed image (`jpeg`, a buffer of 256 KB) and the uncompressed image (`pixels`, 1.92 MB) can be measured with XCP. An array has to fit into one DAQ list of at most 251 ODTs, which is about 366 KB with `OPTION_MTU` 1500:
+
+- `jpeg` can be measured with the default settings in `src/xcplib_cfg.h`.
+- `pixels` needs `OPTION_MTU` 8000 and about 50 KB DAQ memory (`OPTION_DAQ_MEM_SIZE`).
 
 See the full list of events, measurements and calibration parameters below.
 
@@ -74,7 +77,7 @@ xcpclient --udp --upload-a2l --mea jpeg jpeg_size jpeg_image --time 5 --mdf jpeg
 
 
 Measure the uncompressed image (`pixels`, event `batch_done`) to an MDF file. This is not possible with the default settings of
-the library, increase `OPTION_DAQ_MEM_SIZE` in `src/xcplib_cfg.h` to 64 KB (`(1024 * 64)`) first:
+the library, set `OPTION_MTU` to 8000 and `OPTION_DAQ_MEM_SIZE` to 64 KB (`(1024 * 64)`) in `src/xcplib_cfg.h` first:
 
 ```bash
 xcpclient --udp --upload-a2l --mea pixels --time 5 --mdf pixels.mf4
@@ -247,7 +250,7 @@ The console shows one line for each image: in continuous mode the number of the 
 | `batch_done` | `batch_time` | Runtime of the batch until all work items were completed (us) |
 | `batch_done` | `batch_speedup` | Sum of work item durations / `batch_time` |
 | `batch_done` | `batch_duration` | Overall duration of the batch, from batch start until `work_complete` returned (us) |
-| `batch_done` | `pixels` | The image: iteration count per pixel, 255 = in the set, 1600 x 1200 bytes (needs `OPTION_DAQ_MEM_SIZE` 64 KB) |
+| `batch_done` | `pixels` | The image: iteration count per pixel, 255 = in the set, 1600 x 1200 bytes (needs `OPTION_MTU` 8000 and `OPTION_DAQ_MEM_SIZE` 64 KB) |
 | `jpeg` | `jpeg` | The JPEG image of the video, a buffer of 256 KB (256 rows of 1024 bytes), the first `jpeg_size` bytes are valid |
 | `jpeg` | `jpeg_size` | Size of the JPEG image in bytes |
 | `jpeg` | `jpeg_image` | Number of the image, to correlate with `batch_done` |

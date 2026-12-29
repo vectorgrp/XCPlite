@@ -7,13 +7,13 @@ xcpclient is released together with XCPlite. Each entry names the xcpclient vers
 
 ## [4.5.0]
 
-- Protocol default of the cli tool is now --udp.
-- `Error::NotAvailable`: the target does not provide its A2L or ELF file for an upload. Before, this was a text like every other failure of an upload.
-- `Session::a2l_name`: the name of the A2L file the target reports.
-- A calibration object holds the value and the default value of its parameter, all elements of an array. Both are read once per connection for a parameter inside a calibration segment, writes, `reset_parameters` and `download_parameters` keep them up to date; `read_parameter` and `read_value` do not upload it again. A parameter outside the calibration segments is read each time as before, it has no default value. To read the default values, only the XCP access is switched to the default page and back, the application goes on with its values.
-- `Session::modified_parameters`: the names of the calibration parameters which do not have their default value.
-- `Session::freeze_parameters`: the target stores its working pages permanently, they are the default values from its next start on (`SET_SEGMENT_MODE`, `SET_REQUEST` `STORE_CAL`). `Session::can_freeze`: the target supports it.
-- A target built with a single calibration page (`OPTION_CAL_SEGMENTS_SINGLE_PAGE`) is supported: loading its A2L file failed at the unknown command `GET_CAL_PAGE`.
+- Protocol default of the cli tool is now UDP, also in the config file template `xcpclient.toml`.
+- New `Error::NotAvailable`: the target does not provide its A2L or ELF file for an upload.
+- New `Session::a2l_name`: the name of the A2L file the target reports.
+- A calibration object holds the value and the default value of its parameter, all elements of an array. Both are read once per connection for a parameter inside a calibration segment, writes keep them up to date; reads do not upload it again. To read the default values, only the XCP access is switched. A parameter outside the calibration segments is read each time as before, it has no default value.
+- New `Session::modified_parameters`: the names of the calibration parameters which do not have their default value.
+- New `Session::freeze_parameters`: the target stores its working pages permanently, they are the default values from its next start on (`SET_SEGMENT_MODE`, `SET_REQUEST` `STORE_CAL`). `Session::can_freeze`: the target supports it.
+- Support targets built with `OPTION_CAL_SEGMENTS_SINGLE_PAGE`.
 
 ## [4.4.0]
 

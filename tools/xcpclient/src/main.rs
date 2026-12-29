@@ -96,12 +96,12 @@ struct Args {
 
     // --tcp
     /// Use TCP for XCP communication
-    #[arg(long, default_value_t = false, help_heading = "Connection")]
+    #[arg(long, default_value_t = false, conflicts_with = "udp", help_heading = "Connection")]
     tcp: bool,
 
     // --udp
-    /// Use UDP for XCP communication
-    #[arg(long, default_value_t = true, help_heading = "Connection")]
+    /// Use UDP for XCP communication (default)
+    #[arg(long, default_value_t = false, help_heading = "Connection")]
     udp: bool,
 
     // --connect-mode
@@ -799,8 +799,11 @@ fn merge_config(matches: &clap::ArgMatches, config: ConfigFile, args: &mut Args)
     apply!(dest_addr);
     apply!(port);
     apply!(bind_addr);
-    apply!(tcp);
-    apply!(udp);
+    // --tcp and --udp are one choice, either of them on the command line overrides both config file values
+    if !args.tcp && !args.udp {
+        args.tcp = config.tcp.unwrap_or(false);
+        args.udp = config.udp.unwrap_or(false);
+    }
     apply!(connect_mode);
     apply!(offline);
     apply!(a2l);
@@ -838,6 +841,16 @@ fn merge_config(matches: &clap::ArgMatches, config: ConfigFile, args: &mut Args)
     apply!(elf_skip_no_metadata);
     apply!(test);
     apply!(yes);
+}
+
+/// Transport protocol selected with tcp or udp, UDP if none is given
+/// clap refuses both on the command line, a config file can still set both
+fn select_protocol(args: &Args) -> Result<TransportProtocol, Box<dyn Error>> {
+    match (args.tcp, args.udp) {
+        (true, true) => Err("tcp and udp are both true in the config file, only one of them can be used".into()),
+        (true, false) => Ok(TransportProtocol::Tcp),
+        (false, _) => Ok(TransportProtocol::Udp),
+    }
 }
 
 //------------------------------------------------------------------------
@@ -937,17 +950,12 @@ async fn run_mcp(args: Args, logger: env_logger::Logger, log_level: log::LevelFi
         return Err(format!("{} can not be used with --mcp", option).into());
     }
 
-    // The target options are the defaults of the connect tool, UDP if no protocol is given
+    // The target options are the defaults of the connect tool
+    let protocol = select_protocol(&args)?;
     let options = McpOptions {
         dest_addr: args.dest_addr,
         port: args.port,
-        protocol: if args.tcp {
-            Some(TransportProtocol::Tcp)
-        } else if args.udp {
-            Some(TransportProtocol::Udp)
-        } else {
-            None
-        },
+        protocol: Some(protocol),
         bind_addr: parse_dest_addr(&args.bind_addr, 0)?,
         connect_mode: args.connect_mode,
         a2l: args.a2l,
@@ -965,14 +973,7 @@ async fn run(args: Args) -> Result<(), Box<dyn Error>> {
     // Protocol, IP addresses, port
     let dest_addr: std::net::SocketAddr = parse_dest_addr(&args.dest_addr, args.port)?;
     let local_addr: std::net::SocketAddr = parse_dest_addr(&args.bind_addr, 0)?;
-    let protocol = if args.udp {
-        TransportProtocol::Udp
-    } else {
-        if !args.tcp {
-            warn!("No protocol specified, defaulting to TCP");
-        }
-        TransportProtocol::Tcp
-    };
+    let protocol = select_protocol(&args)?;
 
     // Run the test executor if --test is specified
     if args.test {
@@ -988,4 +989,45 @@ async fn run(args: Args) -> Result<(), Box<dyn Error>> {
     }
 
     Ok(())
+}
+
+//------------------------------------------------------------------------
+// Tests
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::{CommandFactory, FromArgMatches};
+
+    // Protocol selected by command line options and the content of a config file
+    fn protocol(options: &[&str], config: &str) -> Result<TransportProtocol, String> {
+        let matches = Args::command().try_get_matches_from([&["xcpclient"], options].concat()).map_err(|e| e.kind().to_string())?;
+        let mut args = Args::from_arg_matches(&matches).unwrap();
+        merge_config(&matches, Figment::new().merge(Toml::string(config)).extract().unwrap(), &mut args);
+        select_protocol(&args).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn protocol_from_command_line() {
+        assert_eq!(protocol(&[], ""), Ok(TransportProtocol::Udp));
+        assert_eq!(protocol(&["--udp"], ""), Ok(TransportProtocol::Udp));
+        assert_eq!(protocol(&["--tcp"], ""), Ok(TransportProtocol::Tcp));
+        assert!(protocol(&["--tcp", "--udp"], "").is_err());
+    }
+
+    #[test]
+    fn protocol_from_config_file() {
+        assert_eq!(protocol(&[], "tcp = true"), Ok(TransportProtocol::Tcp));
+        assert_eq!(protocol(&[], "udp = true"), Ok(TransportProtocol::Udp));
+        assert_eq!(protocol(&[], "tcp = true\nudp = false"), Ok(TransportProtocol::Tcp));
+        assert!(protocol(&[], "tcp = true\nudp = true").is_err());
+        // The command line takes precedence
+        assert_eq!(protocol(&["--udp"], "tcp = true\nudp = false"), Ok(TransportProtocol::Udp));
+        assert_eq!(protocol(&["--tcp"], "tcp = false\nudp = true"), Ok(TransportProtocol::Tcp));
+    }
+
+    #[test]
+    fn protocol_of_the_config_file_template() {
+        assert_eq!(protocol(&[], include_str!("../xcpclient.toml")), Ok(TransportProtocol::Udp));
+    }
 }

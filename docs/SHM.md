@@ -45,7 +45,7 @@ The server is never automatically migrated to another running application. If th
 
 The persistence file manages event and calibration segment information for all applications, so they all shared the same number space for calibration segments and events.
 
-Contexts and spans (`OPTION_DAQ_CONTEXT_LIST`, C++ API `xcp::Context`, `xcp::Scope`, `DaqSpan`, `DaqEventCtxVar`) are available in SHM mode. The context list and the span name list are part of the shared state, like the event list:
+Contexts and spans (`OPTION_DAQ_CONTEXT_LIST`, C++ API `xcp::Context`, `xcp::Scope`, `DaqSpan`, `DaqEventCtxVar`) are available in SHM mode, the option is off by default. The context list and the span name list are part of the shared state, like the event list:
 
 - Each application has its own namespace for context names. Two applications may both have a context `SigGen1`; these are two contexts with different context ids, and their events and measurements are `<app>.SigGen1.<event>` and `<app>.SigGen1.<variable>` in the A2L file.
 - Span names and span ids are common to all applications, the server writes one enum conversion `conv.spans`.
@@ -73,7 +73,7 @@ There are tools included for working with or demonstrating the shared memory tra
 - `shmtool` - A helper tool to check and clear the state of the XCPlite shared memory and to trigger A2L file generation in the instrumented applications
 - `xcpdaemon` - An XCP on Ethernet server, which can attach to multiple XCP on SHM instrumented applications. This is just another (empty) application in XCP_MODE_SHM_SERVER, assuming all user applications are in mode XCP_MODE_SHM.  
 
-See the readme files in the [tools](tools/) folder for more information about how to use these tools.
+See the readme files in the [tools](../tools/) folder for more information about how to use these tools.
 
 
 ## Known limitations
@@ -85,7 +85,7 @@ This list covers limitations and problems which are known and not solved yet.
 ### General
 
 - **Platforms.** POSIX only (Linux, macOS, QNX), not supported on Windows.
-- **Shared limits.** `OPTION_DAQ_EVENT_COUNT` (16), `OPTION_DAQ_CONTEXT_COUNT` (8), `OPTION_DAQ_SPAN_COUNT` (32), the calibration segment limit and `OPTION_DAQ_MEM_SIZE` are limits for all applications together, not per application. The defaults are sized for a single application.
+- **Shared limits.** `OPTION_DAQ_EVENT_COUNT` (32), `OPTION_DAQ_CONTEXT_COUNT` (8), `OPTION_DAQ_SPAN_COUNT` (32), the calibration segment limit and `OPTION_DAQ_MEM_SIZE` are limits for all applications together, not per application. The defaults are sized for a single application.
 - **A full event list aborts the application.** When the event list is full, `DaqEventVar` and the other macros which register measurements for a new event end in an assertion in the A2L generator (`A2lGetAddr_`). The context-aware `DaqEventCtxVar` skips the measurement instead.
 - **Event creation is not process safe.** The event list is protected by a process local mutex only. Two applications must not create events at the same time, in practice: do not start applications which register at startup at the same moment. The context list and the span name list are lock-free name lists ([NAMELIST.md](NAMELIST.md)), which are designed for concurrent registration by several processes, but an `xcp::Context` also creates its `spans` event, so the restriction applies to contexts as well. Concurrent registration by several processes has not been tested.
 - **Event names by protocol are not unique.** `GET_DAQ_EVENT_INFO` returns the event name without the application name, only the A2L file has `<app>.<event>`. Equal event names in two applications, for example `mainloop`, give duplicate names. xcpclient without `--upload-a2l` stops with a `Duplicate` error in this case (observed with context events, expected for any equal event name). Use `--upload-a2l`.

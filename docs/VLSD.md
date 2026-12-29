@@ -2,7 +2,7 @@
 
 This document specifies a non-standard, optional XCP extension of XCPlite: a DAQ list mode which transfers objects of variable length (VLSD, variable length signal data) with their actual length per event, instead of their maximum length.
 
-Status: prototype, work in progress. The server side is implemented in V2.5.0 (compile option `OPTION_DAQ_VLSD`, chapters 5 to 7), together with the A2L registration in `inc/xcplib_vlsd.h` (chapter 4.1) and the example `point_cloud_demo` (chapter 4.2). xcpclient measures VLSD objects, prints them on the console and writes them into MCAP files (chapter 8.1), the output into MDF files is not implemented yet. The extension is available in the `default` configuration only, the only client using it will be xcpclient.
+Status: prototype, work in progress. The server side is implemented in V2.5.0 (compile option `OPTION_DAQ_VLSD`, chapters 5 to 7), together with the A2L registration in `inc/xcplib_vlsd.h` (chapter 4.1) and the example `point_cloud_demo` (chapter 4.2). xcpclient measures VLSD objects, prints them on the console and writes them into MCAP files (chapter 8.1), the output into MDF files is not implemented yet. The extension is available in the `default` configuration only and off by default, define `OPTION_DAQ_VLSD` in `src/xcplib_cfg.h` to use it. The only client using it will be xcpclient.
 
 Contents:
 1. Motivation
