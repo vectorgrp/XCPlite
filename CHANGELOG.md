@@ -11,6 +11,8 @@ Changes:
 - Contexts and spans are off by default. Define `OPTION_DAQ_CONTEXT_LIST` to use `xcplib_context.hpp`.
 - `XcpFreeze` and the XCP freeze request are refused, if a calibration segment is not in the persistence file.
 - The Ethernet transport layer takes TCP or UDP from the transport selected at init.
+- Fix hanging graceful `XcpEthServerShutdown` with TCP and no client connected, or directly after the start.
+- Background tasks run also while the TCP server waits for a client.
 - ESP-IDF: `ATOMIC_*_LOCK_FREE` 1 is accepted, calibration segments must be in internal RAM.
 - The root `CMakeLists.txt` writes `build_number.h`, incremented on every cmake run.
 - `build.sh`: new targets `xcpclient` and `bintool`.
@@ -32,6 +34,7 @@ Pull requests:
 - Fix DAQ prescaler readback (#167)
 - Centralize event metadata lookup and validate event IDs (#168)
 - Optimize linear regression filter (#169)
+- Close the thread handle in `join_thread` on Windows (from #170)
 - Do not let a second XCP server bind the same port (#171)
 - Physical units for A2L measurement arrays and matrices (#172)
 - Fix field offsets above 64 KB in the C++ A2L component macros (#173)

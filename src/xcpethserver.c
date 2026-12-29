@@ -161,6 +161,7 @@ static bool ShmServerInit_(uint32_t queue_size) {
 
     // Start the background thread for non-server processes
     if (!XcpShmIsXcpServer()) {
+        gXcpServer.shm_thread_running = true; // Set before the thread starts, it must not overwrite the stop request of an immediate shutdown
         create_thread(&gXcpServer.shm_thread_handle, NULL, ShmThread_, NULL);
         DBG_PRINT(ANSI_COLOR_BLUE "SHM mode initialized without XCP on ethernet server, create SHM thread\n" ANSI_COLOR_RESET);
     }
@@ -190,7 +191,6 @@ THREAD_FUNC_RETURN ShmThread_(void *par) {
     // Without starting the protocoll layer, event handling is not enabled
     XcpStart(gXcpServer.transmit_queue, false);
 
-    gXcpServer.shm_thread_running = true;
     while (gXcpServer.shm_thread_running) {
 
         sleepUs(50000); // 50 ms
@@ -376,6 +376,7 @@ bool XcpEthServerInit(const uint8_t *addr, uint16_t port, bool useTCP, uint32_t 
 #else
 #define transmit_thread_attr_ptr NULL
 #endif
+        gXcpServer.transmit_thread_running = true; // Set before the thread starts, it must not overwrite the stop request of an immediate shutdown
         create_thread(&gXcpServer.transmit_thread_handle, transmit_thread_attr_ptr, XcpServerTransmitThread, NULL);
     }
 
@@ -421,7 +422,7 @@ bool XcpEthServerShutdown(void) {
     sleepMs(10); // Give threads some time to terminate after cancellation before cleaning up sockets and other resources
 #else
     // Gracefull termination
-    // @@@@ TODO: Does not terminate socketAccept
+    // The receive and transmit threads check their running flags at least every XCPTL_RECV_TIMEOUT_MS, also while waiting for a TCP connection
     gXcpServer.receive_thread_running = false;
     gXcpServer.transmit_thread_running = false;
     join_thread(gXcpServer.receive_thread_handle);
@@ -545,7 +546,6 @@ THREAD_FUNC_RETURN XcpServerTransmitThread(void *par) {
     DBG_PRINT3("Start XCP transmit thread\n");
 
     // Transmit loop
-    gXcpServer.transmit_thread_running = true;
     while (gXcpServer.transmit_thread_running) {
 
         // Transmit all committed messages from the transmit queue

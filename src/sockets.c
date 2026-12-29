@@ -532,6 +532,7 @@ bool socketSetTimeout(SOCKET_HANDLE socket, uint32_t timeoutMs) {
 
 #include <arpa/inet.h>  // for htons, htonl
 #include <netinet/in.h> // for sockaddr_in
+#include <poll.h>       // for poll in socketWaitReadable
 #include <sys/socket.h> // for socket functions
 
 #if defined(_LINUX) // Linux platform
@@ -1189,6 +1190,40 @@ bool socketListen(SOCKET_HANDLE socket) {
         return 0;
     }
     return 1;
+}
+
+// Wait until a socket is readable, for a listening TCP socket: a connection is pending
+// Returns 1 = readable, 0 = timeout (or interrupted by a signal), -1 = error
+int socketWaitReadable(SOCKET_HANDLE socket, uint32_t timeoutMs) {
+    assert(socket != INVALID_SOCKET_HANDLE);
+#if defined(_WIN)
+    // select instead of WSAPoll, no FD_SETSIZE limit for the socket value on Windows
+    fd_set fds;
+    FD_ZERO(&fds);
+    FD_SET(socket, &fds);
+    struct timeval tv;
+    tv.tv_sec = (long)(timeoutMs / 1000);
+    tv.tv_usec = (long)(timeoutMs % 1000) * 1000;
+    int r = select(0, &fds, NULL, NULL, &tv);
+    if (r == SOCKET_ERROR) {
+        DBG_PRINTF_ERROR("socketWaitReadable: select failed (errno=%d,%s)\n", socketGetLastError(), socketGetErrorString(socketGetLastError()));
+        return -1;
+    }
+#else
+    // poll instead of select, select fails for fd >= FD_SETSIZE
+    struct pollfd pfd;
+    pfd.fd = SOCKET_FD(socket);
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int r = poll(&pfd, 1, (int)timeoutMs);
+    if (r < 0) {
+        if (errno == EINTR)
+            return 0;
+        DBG_PRINTF_ERROR("socketWaitReadable: poll failed (errno=%d,%s)\n", errno, socketGetErrorString(errno));
+        return -1;
+    }
+#endif
+    return r > 0 ? 1 : 0;
 }
 
 // Accept a connection on a listening TCP socket
