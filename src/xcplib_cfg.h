@@ -155,8 +155,6 @@
 // (Needs OPTION_DAQ_EVENT_LIST and on-target A2L generation, enabled in the default and the shm configuration only)
 // #define OPTION_DAQ_CONTEXT_LIST
 
-#ifdef OPTION_DAQ_CONTEXT_LIST
-
 // Maximum number of contexts
 // Needs 16 bytes of memory per context
 #define OPTION_DAQ_CONTEXT_COUNT (8)
@@ -192,8 +190,6 @@
 // to one ODT entry, or for an array of about 600 KB (6 bytes for each 248 byte ODT entry and 8 bytes for each ODT)
 // Larger arrays need more, e.g. the 1600 x 1200 image of multi_thread_demo about 50 KB
 #define OPTION_DAQ_MEM_SIZE (1024 * 16)
-
-#endif // OPTION_DAQ_CONTEXT_LIST
 
 // Create an cyclic default DAQ event with event id=0 for asynchronous data acquisition
 // May be used as default_event for xcpclient, since xcpclient V4.x explicitly specified as commandline option

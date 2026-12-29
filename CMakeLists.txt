@@ -579,6 +579,9 @@ if(XCPLITE_BUILD_TESTS)
             set_tests_properties(${_xcp_unit_test} PROPERTIES LABELS "unit" TIMEOUT 60)
         endforeach()
 
+        # context_test returns 77 when the library is built without OPTION_DAQ_CONTEXT_LIST (default)
+        set_tests_properties(context_test PROPERTIES SKIP_RETURN_CODE 77)
+
         # a2l_test validates its generated A2L with the external 'a2ltool'; register only if present.
         find_program(A2LTOOL_EXECUTABLE a2ltool)
         if(A2LTOOL_EXECUTABLE)
