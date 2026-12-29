@@ -2,12 +2,12 @@
 # test_multi_thread_image.sh - End-to-end test of the measurement of a large array: the image of multi_thread_demo
 #
 # Starts build/multi_thread_demo and measures its images with xcpclient to MDF files, in continuous render mode:
-#   1. The JPEG image of the video: 'jpeg' (a buffer of 256 KB in one DAQ list with 33 ODTs), 'jpeg_size' and 'jpeg_image' with
+#   1. The JPEG image of the video: 'jpeg' (a buffer of 256 KB in one DAQ list), 'jpeg_size' and 'jpeg_image' with
 #      the event jpeg. Each sample has to be a complete JPEG image of the video resolution, the image numbers increase.
-#   2. The uncompressed image 'pixels' (an array of X_RES * Y_RES bytes with the event batch_done, 1600 x 1200 in one DAQ list with
-#      242 ODTs), without zoom animation (mandelbrot.zoom 1): the last sample has to match a reference render of the area.
-#      It needs about 50 KB DAQ memory, more than the default OPTION_DAQ_MEM_SIZE of 16 KB: if the XCP server rejects the DAQ
-#      setup with a memory overflow, this part is skipped with a message.
+#   2. The uncompressed image 'pixels' (an array of X_RES * Y_RES bytes with the event batch_done, 1600 x 1200 in one DAQ list),
+#      without zoom animation (mandelbrot.zoom 1): the last sample has to match a reference render of the area.
+#      It needs OPTION_MTU 8000 and about 50 KB DAQ memory (OPTION_DAQ_MEM_SIZE). With less, as in the default settings, the array
+#      does not fit into one DAQ list or the DAQ setup ends with a memory overflow, this part is then skipped with a message.
 # Both measurements: at least MIN_SAMPLES complete samples, no lost DAQ packets, no dropped incomplete samples.
 # The images are checked by mdf_image_check.py.
 #
@@ -121,8 +121,8 @@ run_xcpclient --a2l multi_thread_demo.a2l --cal mandelbrot.continuous 0 || fail 
 run_xcpclient --a2l multi_thread_demo.a2l --cal mandelbrot.zoom 1 || fail "xcpclient could not set mandelbrot.zoom"
 echo "Measuring pixels for ${MEASURE_TIME} s ..."
 if ! run_xcpclient --a2l multi_thread_demo.a2l --cal mandelbrot.continuous 1 --mea pixels --time "$MEASURE_TIME" --mdf pixels.mf4; then
-    if tail -5 "$TMP_DIR/client/xcpclient.log" | grep -q "Memory overflow"; then
-        echo "SKIP pixels: the DAQ memory of the XCP server is too small, pixels needs about 50 KB (OPTION_DAQ_MEM_SIZE in src/xcplib_cfg.h)"
+    if tail -5 "$TMP_DIR/client/xcpclient.log" | grep -q -e "Memory overflow" -e "pixels .*larger than one DAQ list"; then
+        echo "SKIP pixels: needs OPTION_MTU 8000 and OPTION_DAQ_MEM_SIZE (1024 * 64) in src/xcplib_cfg.h"
         echo "PASS: jpeg $JPEG_SAMPLES events, 0 packets lost, complete JPEG images (pixels skipped)"
         exit 0
     fi

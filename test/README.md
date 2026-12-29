@@ -131,9 +131,9 @@ continuous render mode to MDF files and checks them with [`mdf_image_check.py`](
    numbers increase.
 2. The uncompressed image (`pixels`, 1600 x 1200 bytes in one DAQ list, event `batch_done`) without zoom
    animation: every 10th line of the last sample is compared with a reference render of the same area, isolated rounding
-   differences at the boundary of the set are accepted. `pixels` needs `OPTION_MTU` 8000 and about 50 KB DAQ memory,
-   more than the default `OPTION_DAQ_MEM_SIZE` of 16 KB: if the XCP server rejects the DAQ setup with a memory overflow, this part is skipped with a
-   message and the test passes with the JPEG check only.
+   differences at the boundary of the set are accepted. `pixels` needs `OPTION_MTU` 8000 and about 50 KB DAQ memory
+   (`OPTION_DAQ_MEM_SIZE`). With the default settings this part is skipped with a message and the test passes with the JPEG
+   check only.
 
 Both measurements have to deliver complete samples without lost packets or dropped incomplete samples. Self-verifying,
 about 15 s.
