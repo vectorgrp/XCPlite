@@ -550,7 +550,7 @@ static inline uint64_t timespecToUs(const struct timespec *ts) { return ((uint64
 
 char *clockGetString(char *s, uint32_t l, uint64_t c) {
 
-    if (c < 1000000000000000000ULL) { // Don't print time and date, if too old
+    if (c < 1000000000ULL * CLOCK_TICKS_PER_S) { // Don't print time and date, if too old
         SNPRINTF(s, l, "%gs", (double)c / CLOCK_TICKS_PER_S);
     } else {
         time_t t = (time_t)(c / CLOCK_TICKS_PER_S); // s since 1.1.1970
@@ -642,11 +642,14 @@ static uint64_t sOffset = 0; // offset
 
 char *clockGetString(char *str, uint32_t l, uint64_t c) {
 
-    if (c < 1000000000000000000ULL) { // Don't print time and date, if too old
+    if (c < 1000000000ULL * CLOCK_TICKS_PER_S) { // Don't print time and date, if too old
         SNPRINTF(str, l, "%gs", (double)c / CLOCK_TICKS_PER_S);
     } else {
         uint64_t s = c / CLOCK_TICKS_PER_S;
         uint64_t ns = c % CLOCK_TICKS_PER_S;
+#if CLOCK_TICKS_PER_S == 1000000UL // us
+        ns *= 1000;
+#endif
         if (s < 3600 * 24 * 365 * 30) { // ARB epoch
             SNPRINTF(str, l, "%" PRIu64 "d%" PRIu64 "h%" PRIu64 "m%" PRIu64 "s+%" PRIu64 "ns", s / (3600 * 24), (s % (3600 * 24)) / 3600, ((s % (3600 * 24)) % 3600) / 60,
                      ((s % (3600 * 24)) % 3600) % 60, ns);
