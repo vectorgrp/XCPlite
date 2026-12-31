@@ -164,12 +164,21 @@ int64_t median_filter_calc(tMedianFilter *f, int64_t v) {
     }
     f->order[i] = f->idx;
 
-    f->idx = (f->idx + 1) % f->size;
+    if (++f->idx == f->size)
+        f->idx = 0;
 
     if (f->count % 2)
         return f->samples[f->order[f->count / 2]];
-    else
-        return (f->samples[f->order[f->count / 2 - 1]] + f->samples[f->order[f->count / 2]]) / 2;
+
+    const int64_t lo = f->samples[f->order[f->count / 2 - 1]];
+    const int64_t hi = f->samples[f->order[f->count / 2]];
+
+    // Compute the midpoint without signed overflow.
+    const uint64_t span = (uint64_t)hi - (uint64_t)lo;
+    const int64_t mid = lo + (int64_t)(span >> 1);
+
+    // Round negative half-integer results toward zero.
+    return mid + (int64_t)((span & 1U) & (uint64_t)(mid < 0));
 }
 
 /**************************************************************************/
