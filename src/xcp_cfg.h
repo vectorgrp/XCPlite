@@ -396,6 +396,13 @@ XCPlite multi application absolute addressing: XCP_ADDRESS_MODE_XCPLITE__CXSDD (
 /*----------------------------------------------------------------------------*/
 /* DAQ features and parameters */
 
+// Maximum size in bytes of an object referenced by an ODT entry
+#ifndef XCP_MAX_ODT_ENTRY_SIZE
+#define XCP_MAX_ODT_ENTRY_SIZE 248 // mod 4 = 0 to optimize DAQ copy granularity
+#elif XCP_MAX_ODT_ENTRY_SIZE > 255
+#error "XCP_MAX_ODT_ENTRY_SIZE too large"
+#endif
+
 // Enable individual address extensions for each ODT entry, otherwise address extension must be unique for each DAQ list
 #define XCP_ENABLE_DAQ_ADDREXT
 
