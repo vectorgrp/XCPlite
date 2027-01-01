@@ -962,12 +962,12 @@ tPtpObserver *ptpCreateObserver(tPtp *ptp, const char *name, bool active_mode, u
         A2lSetSegmentAddrMode(obs->xcp_calseg, observer_params);
         A2lCreateParameter(observer_params.t1_correction, "Correction for t1", "", -100, 100);
         A2lCreateParameter(observer_params.delay_req_burst_len, "Number of DELAY_REQ per SYNC", "", 1, 10);
-        A2lCreateParameter(observer_params.avg_drift_filter_size, "Drift filter size", "", 1, 300);
-        A2lCreateParameter(observer_params.linreg_filter_size, "Linear regression filter size", "", 1, 300);
-        A2lCreateParameter(observer_params.linreg_offset_filter_size, "Linear regression offset filter size", "", 1, 300);
-        A2lCreateParameter(observer_params.linreg_jitter_filter_size, "Linear regression jitter filter size", "", 1, 300);
-        A2lCreateParameter(observer_params.jitter_rms_filter_size, "Jitter RMS filter size", "", 1.0, 300.0);
-        A2lCreateParameter(observer_params.jitter_avg_filter_size, "Jitter average filter size", "", 1.0, 300.0);
+        A2lCreateParameter(observer_params.avg_drift_filter_size, "Drift filter size", "", 1, AVERAGE_FILTER_MAX_SIZE);
+        A2lCreateParameter(observer_params.linreg_filter_size, "Linear regression filter size", "", 1, LINREG_FILTER_MAX_SIZE);
+        A2lCreateParameter(observer_params.linreg_offset_filter_size, "Linear regression offset filter size", "", 1, AVERAGE_FILTER_MAX_SIZE);
+        A2lCreateParameter(observer_params.linreg_jitter_filter_size, "Linear regression jitter filter size", "", 1, AVERAGE_FILTER_MAX_SIZE);
+        A2lCreateParameter(observer_params.jitter_rms_filter_size, "Jitter RMS filter size", "", 1.0, AVERAGE_FILTER_MAX_SIZE);
+        A2lCreateParameter(observer_params.jitter_avg_filter_size, "Jitter average filter size", "", 1.0, AVERAGE_FILTER_MAX_SIZE);
     }
 
     // Create observer measurements
