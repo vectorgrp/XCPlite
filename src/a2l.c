@@ -1050,9 +1050,10 @@ void A2lTypedefParameterComponent_(const char *field_name, tA2lTypeId type_id, u
         const char *type_name = A2lGetA2lRecordLayoutName(type_id);
         DBG_PRINTF5("A2lTypedefParameterComponent_: %s, %s, x_dim=%u, y_dim=%u, offset=0x%zX\n", field_name, type_name, x_dim, y_dim, offset);
 
+        const char *conv = getConversion(unit_or_conversion, NULL, NULL);
         // TYPEDEF_AXIS (y_dim==0)
         if (y_dim == 0 && x_dim > 1) {
-            fprintf(gA2lTypedefsFile, "/begin TYPEDEF_AXIS A_%s \"%s\" %s A_%s 0 NO_COMPU_METHOD %u %g %g", field_name, comment, A2lGetInputQuantity_x(), type_name, x_dim, min,
+            fprintf(gA2lTypedefsFile, "/begin TYPEDEF_AXIS A_%s \"%s\" %s A_%s 0 %s %u %g %g", field_name, comment, A2lGetInputQuantity_x(), type_name, conv, x_dim, min,
                     max);
             printPhysUnit(gA2lTypedefsFile, unit_or_conversion);
             fprintf(gA2lTypedefsFile, " /end TYPEDEF_AXIS\n");
@@ -1064,7 +1065,7 @@ void A2lTypedefParameterComponent_(const char *field_name, tA2lTypeId type_id, u
         else {
             // MAP
             if (y_dim > 1) {
-                fprintf(gA2lTypedefsFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"%s\" MAP %s 0 NO_COMPU_METHOD %g %g", field_name, comment, type_name, min, max);
+                fprintf(gA2lTypedefsFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"%s\" MAP %s 0 %s %g %g", field_name, comment, type_name, conv, min, max);
                 if (x_axis == NULL)
                     fprintf(gA2lTypedefsFile, " /begin AXIS_DESCR FIX_AXIS %s NO_COMPU_METHOD %u 0 %u FIX_AXIS_PAR_DIST 0 1 %u /end AXIS_DESCR", A2lGetInputQuantity_x(), x_dim,
                             x_dim - 1, x_dim);
@@ -1080,7 +1081,7 @@ void A2lTypedefParameterComponent_(const char *field_name, tA2lTypeId type_id, u
             }
             // CURVE
             else if (x_dim > 1) {
-                fprintf(gA2lTypedefsFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"%s\" CURVE %s 0 NO_COMPU_METHOD %g %g", field_name, comment, type_name, min, max);
+                fprintf(gA2lTypedefsFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"%s\" CURVE %s 0 %s %g %g", field_name, comment, type_name, conv, min, max);
                 if (x_axis == NULL)
                     fprintf(gA2lTypedefsFile, " /begin AXIS_DESCR FIX_AXIS %s NO_COMPU_METHOD %u 0 %u FIX_AXIS_PAR_DIST 0 1 %u /end AXIS_DESCR", A2lGetInputQuantity_x(), x_dim,
                             x_dim - 1, x_dim);
@@ -1090,7 +1091,6 @@ void A2lTypedefParameterComponent_(const char *field_name, tA2lTypeId type_id, u
             }
             // VALUE
             else if (x_dim == 1 && y_dim == 1) {
-                const char *conv = getConversion(unit_or_conversion, NULL, NULL);
                 fprintf(gA2lTypedefsFile, "/begin TYPEDEF_CHARACTERISTIC C_%s \"%s\" VALUE %s 0 %s %g %g", field_name, comment, type_name, conv, min, max);
             }
             //
@@ -1349,7 +1349,8 @@ void A2lCreateMap_(const char *symbol_name, tA2lTypeId type_id, const void *ptr,
         if ((gA2lMode & A2L_MODE_AUTO_GROUPS)) {
             A2lAddToGroup(pname);
         }
-        fprintf(gA2lFile, "/begin CHARACTERISTIC %s \"%s\" MAP 0x%X %s 0 NO_COMPU_METHOD %g %g", pname, comment, addr, A2lGetA2lRecordLayoutName(type_id), min, max);
+        const char *conv = getConversion(unit, NULL, NULL);
+        fprintf(gA2lFile, "/begin CHARACTERISTIC %s \"%s\" MAP 0x%X %s 0 %s %g %g", pname, comment, addr, A2lGetA2lRecordLayoutName(type_id), conv, min, max);
         if (x_axis == NULL) {
             fprintf(gA2lFile, " /begin AXIS_DESCR FIX_AXIS %s NO_COMPU_METHOD %u 0 %u FIX_AXIS_PAR_DIST 0 1 %u /end AXIS_DESCR", A2lGetInputQuantity_x(), xdim, xdim - 1, xdim);
         } else {
@@ -1380,7 +1381,8 @@ void A2lCreateCurve_(const char *symbol_name, tA2lTypeId type_id, const void *pt
         if ((gA2lMode & A2L_MODE_AUTO_GROUPS)) {
             A2lAddToGroup(pname);
         }
-        fprintf(gA2lFile, "/begin CHARACTERISTIC %s \"%s\" CURVE 0x%X %s 0 NO_COMPU_METHOD %g %g", pname, comment, addr, A2lGetA2lRecordLayoutName(type_id), min, max);
+        const char *conv = getConversion(unit, NULL, NULL);
+        fprintf(gA2lFile, "/begin CHARACTERISTIC %s \"%s\" CURVE 0x%X %s 0 %s %g %g", pname, comment, addr, A2lGetA2lRecordLayoutName(type_id), conv, min, max);
         if (x_axis == NULL) {
             fprintf(gA2lFile, " /begin AXIS_DESCR FIX_AXIS %s NO_COMPU_METHOD %u 0 %u FIX_AXIS_PAR_DIST 0 1 %u /end AXIS_DESCR", A2lGetInputQuantity_x(), xdim, xdim - 1, xdim);
         } else {
@@ -1406,7 +1408,8 @@ void A2lCreateAxis_(const char *symbol_name, tA2lTypeId type_id, const void *ptr
         if ((gA2lMode & A2L_MODE_AUTO_GROUPS)) {
             A2lAddToGroup(pname);
         }
-        fprintf(gA2lFile, "/begin AXIS_PTS %s \"%s\" 0x%X %s A_%s 0 NO_COMPU_METHOD %u %g %g", pname, comment, addr, A2lGetInputQuantity_x(), A2lGetA2lRecordLayoutName(type_id),
+        const char *conv = getConversion(unit, NULL, NULL);
+        fprintf(gA2lFile, "/begin AXIS_PTS %s \"%s\" 0x%X %s A_%s 0 %s %u %g %g", pname, comment, addr, A2lGetInputQuantity_x(), A2lGetA2lRecordLayoutName(type_id), conv,
                 xdim, min, max);
         printPhysUnit(gA2lFile, unit);
         printAddrExt(ext);
