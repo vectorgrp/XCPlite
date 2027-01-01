@@ -42,10 +42,10 @@ size_t median_filter_count(tMedianFilter *f);
 
 //-------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------
-// Integer Moving Average Filter
+// Moving Average Filter
 
 #define AVERAGE_FILTER_MAX_SIZE 60
-typedef uint64_t tAverageFilterValue;
+typedef double tAverageFilterValue;
 
 typedef struct average_filter {
     tAverageFilterValue a[AVERAGE_FILTER_MAX_SIZE]; // circular buffer for values
