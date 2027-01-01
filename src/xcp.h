@@ -337,6 +337,10 @@
 #define DAQ_MODE_RESERVED6 ((uint8_t)0x40)   /* Bit6 - Not used */
 #define DAQ_MODE_VLSD ((uint8_t)0x80)        /* Bit7 - XCPlite extension: variable length DAQ list (VLSD), see docs/VLSD.md */
 
+// Current mode flags returned by GET_DAQ_LIST_MODE
+#define DAQ_CURRENT_SELECTED ((uint8_t)0x01)
+#define DAQ_CURRENT_RUNNING ((uint8_t)0x40)
+
 /*-------------------------------------------------------------------------*/
 /* DAQ list state */
 
