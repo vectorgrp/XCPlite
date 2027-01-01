@@ -2740,8 +2740,13 @@ static uint8_t XcpAsyncCommand(bool async, const uint32_t *cmdBuf, uint8_t cmdLe
             if (daq >= shared.daq_lists.daq_count)
                 error(CRC_OUT_OF_RANGE);
             uint16_t event_id = DaqListEventChannel(daq);
+            const uint8_t state = DaqListState(daq);
             CRM_LEN = CRM_GET_DAQ_LIST_MODE_LEN;
-            CRM_GET_DAQ_LIST_MODE_MODE = DaqListMode(daq);
+            CRM_GET_DAQ_LIST_MODE_MODE = DaqListMode(daq) & (uint8_t)~(DAQ_CURRENT_SELECTED | DAQ_CURRENT_RUNNING);
+            if ((state & DAQ_STATE_SELECTED) != 0)
+                CRM_GET_DAQ_LIST_MODE_MODE |= DAQ_CURRENT_SELECTED;
+            if ((state & DAQ_STATE_RUNNING) != 0)
+                CRM_GET_DAQ_LIST_MODE_MODE |= DAQ_CURRENT_RUNNING;
             CRM_GET_DAQ_LIST_MODE_EVENTCHANNEL = event_id;
             CRM_GET_DAQ_LIST_MODE_PRESCALER = 1;
 #ifdef XCP_ENABLE_DAQ_PRESCALER

@@ -300,11 +300,31 @@ static void reinitialize_and_measure(void) {
 // Baseline: a complete legal configuration must deliver the expected value once.
 static void test_single_entry(void) { configure_and_measure(); }
 
-static void expect_daq_prescaler(uint16_t daq, tXcpEventId event, uint8_t prescaler) {
+static uint8_t get_daq_list_mode(uint16_t daq) {
     uint8_t command[CRO_GET_DAQ_LIST_MODE_LEN] = {CC_GET_DAQ_LIST_MODE};
     set_u16(&command[2], daq);
     CHECK(run_command(command, sizeof(command)) == CRC_CMD_OK);
     CHECK((test_crm_size == CRM_GET_DAQ_LIST_MODE_LEN) && (test_crm[0] == PID_RES));
+    return test_crm[1];
+}
+
+static void test_mode_readback(void) {
+    allocate_single_odt(1);
+    CHECK(write_daq(4, XCP_ADDR_EXT_DYN, XcpAddrEncodeDyn(0, test_event)) == CRC_CMD_OK);
+    CHECK(set_daq_list_mode(0, test_event) == CRC_CMD_OK);
+    CHECK(get_daq_list_mode(0) == DAQ_MODE_TIMESTAMP);
+    CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
+    CHECK(get_daq_list_mode(0) == (DAQ_MODE_TIMESTAMP | 0x01)); // Selected
+    CHECK(start_stop_synch(1) == CRC_CMD_OK);
+    CHECK(get_daq_list_mode(0) == (DAQ_MODE_TIMESTAMP | 0x40)); // Running
+    CHECK(start_stop_daq_list(0, 2) == CRC_CMD_OK);
+    CHECK(get_daq_list_mode(0) == (DAQ_MODE_TIMESTAMP | 0x41)); // Selected for stop while running
+    CHECK(start_stop_synch(2) == CRC_CMD_OK);
+    CHECK(get_daq_list_mode(0) == DAQ_MODE_TIMESTAMP);
+}
+
+static void expect_daq_prescaler(uint16_t daq, tXcpEventId event, uint8_t prescaler) {
+    get_daq_list_mode(daq);
     uint16_t received_event;
     memcpy(&received_event, &test_crm[4], sizeof(received_event));
     CHECK(received_event == event);
@@ -1170,6 +1190,7 @@ typedef struct {
 
 static const tTestCase cases[] = {
     {"single_entry", test_single_entry},
+    {"mode_readback", test_mode_readback},
     {"prescaler_readback", test_prescaler_readback},
     {"free_and_reconfigure", test_free_and_reconfigure},
     {"daq_ptr_after_free", test_daq_ptr_after_free},
