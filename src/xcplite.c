@@ -1664,7 +1664,7 @@ static void XcpTriggerVlsdDaqList_(tQueueHandle queue_handle, uint16_t daq, cons
         if (d0 == NULL) {
 #ifdef XCP_ENABLE_OVERRUN_INDICATION_PID
             shared_mut.daq_overflow_count++;
-            DaqListState(daq) |= DAQ_STATE_OVERRUN;
+            DaqListStateMut(daq) |= DAQ_STATE_OVERRUN;
 #endif
             DBG_PRINTF4("DAQ queue overflow, VLSD daq=%u, odt=%u\n", daq, odt);
             return; // Skip the rest of the sample, the client discards it
@@ -1681,7 +1681,7 @@ static void XcpTriggerVlsdDaqList_(tQueueHandle queue_handle, uint16_t daq, cons
 #ifdef XCP_ENABLE_OVERRUN_INDICATION_PID
         if ((DaqListState(daq) & DAQ_STATE_OVERRUN) != 0) {
             d0[0] |= 0x80; // Set MSB of ODT number
-            DaqListState(daq) &= (uint8_t)(~DAQ_STATE_OVERRUN);
+            DaqListStateMut(daq) &= (uint8_t)(~DAQ_STATE_OVERRUN);
         }
 #endif
         if (odt == 0) {
@@ -1733,7 +1733,7 @@ static void XcpTriggerDaqList_(tQueueHandle queue_handle, uint16_t daq, const ui
         if (d0 == NULL) {
 #ifdef XCP_ENABLE_OVERRUN_INDICATION_PID
             shared_mut.daq_overflow_count++;
-            DaqListState(daq) |= DAQ_STATE_OVERRUN;
+            DaqListStateMut(daq) |= DAQ_STATE_OVERRUN;
             DBG_PRINTF4("DAQ queue overrun, daq=%u, odt=%u, overruns=%u\n", daq, odt, shared.daq_overflow_count);
 #else
             // Queue overflow has to be handled and indicated by the transmit queue
@@ -1755,7 +1755,7 @@ static void XcpTriggerDaqList_(tQueueHandle queue_handle, uint16_t daq, const ui
 #ifdef XCP_ENABLE_OVERRUN_INDICATION_PID
         if ((DaqListState(daq) & DAQ_STATE_OVERRUN) != 0) {
             d0[0] |= 0x80; // Set MSB of ODT number
-            DaqListState(daq) &= (uint8_t)(~DAQ_STATE_OVERRUN);
+            DaqListStateMut(daq) &= (uint8_t)(~DAQ_STATE_OVERRUN);
         }
 #endif
 

@@ -405,11 +405,14 @@ static void test_daq_allocation_overflow(void) {
 #define TEST_ODT_ENTRY_MEM_SIZE 5U
 #endif
 
-// Allocate 200 ODTs per DAQ list until the pool overflows, independent of the pool size.
-// With a 3072-byte pool, 24 + 200*8 fits; 24 + 400*8 does not.
+// Allocate ODTs in batches until the pool overflows, staying within the per-list limit.
 // We do NOT retry ALLOC_ODT in the invalid old configuration.
 static void test_odt_allocation_overflow(void) {
+#ifdef XCP_ENABLE_OVERRUN_INDICATION_PID
+    const uint32_t odt_count = 123; // The high bit of the ODT number is reserved for overrun indication.
+#else
     const uint32_t odt_count = 200;
+#endif
     const uint16_t daq_count = (uint16_t)(XCP_DAQ_MEM_SIZE / (odt_count * TEST_ODT_MEM_SIZE) + 1); // One more than fits
     bool overflow = false;
     CHECK(alloc_daq(daq_count) == CRC_CMD_OK);
