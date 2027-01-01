@@ -120,16 +120,6 @@
 #error "Please define XCPTL_MAX_DTO_SIZE"
 #endif
 
-/* Max. size of an object referenced by an ODT entry XCP_MAX_ODT_ENTRY_SIZE may be limited  */
-/* Default 248 */
-#if defined(XCP_MAX_ODT_ENTRY_SIZE)
-#if (XCP_MAX_ODT_ENTRY_SIZE > 255)
-#error "XCP_MAX_ODT_ENTRY_SIZE too large"
-#endif
-#else
-#define XCP_MAX_ODT_ENTRY_SIZE 248 // mod 4 = 0 to optimize DAQ copy granularity
-#endif
-
 /* Check XCP_DAQ_MEM_SIZE */
 #if defined(XCP_DAQ_MEM_SIZE)
 #if (XCP_DAQ_MEM_SIZE > 0xFFFFFFFF)
